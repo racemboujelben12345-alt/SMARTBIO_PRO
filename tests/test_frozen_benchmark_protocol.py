@@ -23,7 +23,7 @@ def test_hb_and_bilirubin_are_independent_target_specific_branches():
     config = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
     branches = config["target_branches"]
     assert branches["hemoglobin"]["unit"] == "g/dL"
-    assert branches["bilirubin"]["unit"] == "explicit_per_dataset"
+    assert branches["bilirubin"]["unit"] == "mg/dL"
     assert branches["hemoglobin"]["independent_experiment"] is True
     assert branches["bilirubin"]["independent_experiment"] is True
     assert set(branches["hemoglobin"]["allowed_roi_types"]) == {
