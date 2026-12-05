@@ -12,22 +12,29 @@ def _sha(path):
 
 def _fixture(tmp_path):
     canonical = tmp_path / "canonical.csv"
-    canonical.write_text("image_id,target_value\ni1,12.0\n", encoding="utf-8")
+    pd.DataFrame({
+        "patient_id": ["p1", "p2", "p3", "p4"],
+        "acquisition_id": ["a1", "a2", "a3", "a4"],
+        "image_id": ["i1", "i2", "i3", "i4"],
+        "biomarker": ["hemoglobin"] * 4,
+        "target_unit": ["g/dL"] * 4,
+        "target_value": [12.0, 13.0, 14.0, 15.0],
+    }).to_csv(canonical, index=False)
     frames = {
         "train": pd.DataFrame({
             "patient_id": ["p1", "p2"], "acquisition_id": ["a1", "a2"],
             "image_id": ["i1", "i2"], "biomarker": ["hemoglobin"] * 2,
-            "target_unit": ["g/dL"] * 2,
+            "target_unit": ["g/dL"] * 2, "target_value": [12.0, 13.0],
         }),
         "calibration": pd.DataFrame({
             "patient_id": ["p3"], "acquisition_id": ["a3"],
             "image_id": ["i3"], "biomarker": ["hemoglobin"],
-            "target_unit": ["g/dL"],
+            "target_unit": ["g/dL"], "target_value": [14.0],
         }),
         "test": pd.DataFrame({
             "patient_id": ["p4"], "acquisition_id": ["a4"],
             "image_id": ["i4"], "biomarker": ["hemoglobin"],
-            "target_unit": ["g/dL"],
+            "target_unit": ["g/dL"], "target_value": [15.0],
         }),
     }
     paths = {}
@@ -53,11 +60,24 @@ def _fixture(tmp_path):
     return canonical, paths, record
 
 
-def test_freeze_audit_passes_for_disjoint_hash_matched_partitions(tmp_path):
-    canonical, paths, record = _fixture(tmp_path)
-    result = validate_frozen_benchmark_record(
+def _audit(canonical, paths, record):
+    return validate_frozen_benchmark_record(
         record, canonical_path=canonical, partition_paths=paths
     )
+
+
+def _refresh_partition_hash(paths, record, name):
+    field = {
+        "train": "development_partition_sha256",
+        "calibration": "calibration_partition_sha256",
+        "test": "frozen_test_partition_sha256",
+    }[name]
+    record[field] = _sha(paths[name])
+
+
+def test_freeze_audit_passes_for_disjoint_hash_matched_partitions(tmp_path):
+    canonical, paths, record = _fixture(tmp_path)
+    result = _audit(canonical, paths, record)
     assert result["valid"]
     assert result["benchmark_status"] == "NOT_RUN"
     assert result["execution_enabled"] is False
@@ -68,9 +88,8 @@ def test_freeze_audit_fails_on_patient_acquisition_and_image_leakage(tmp_path):
     test = pd.read_csv(paths["test"])
     test.loc[0, ["patient_id", "acquisition_id", "image_id"]] = ["p1", "a1", "i1"]
     test.to_csv(paths["test"], index=False)
-    result = validate_frozen_benchmark_record(
-        record, canonical_path=canonical, partition_paths=paths
-    )
+    _refresh_partition_hash(paths, record, "test")
+    result = _audit(canonical, paths, record)
     assert not result["valid"]
     assert any("patient_id overlap" in error for error in result["errors"])
     assert any("acquisition_id overlap" in error for error in result["errors"])
@@ -81,9 +100,7 @@ def test_freeze_audit_fails_when_partition_hash_changes(tmp_path):
     canonical, paths, record = _fixture(tmp_path)
     with paths["train"].open("a", encoding="utf-8") as stream:
         stream.write("\n")
-    result = validate_frozen_benchmark_record(
-        record, canonical_path=canonical, partition_paths=paths
-    )
+    result = _audit(canonical, paths, record)
     assert not result["valid"]
     assert any("SHA-256 does not match" in error for error in result["errors"])
 
@@ -93,10 +110,44 @@ def test_freeze_audit_fails_on_missing_identity_and_wrong_unit(tmp_path):
     record["target_unit"] = "mmol/L"
     train = pd.read_csv(paths["train"]).drop(columns=["acquisition_id"])
     train.to_csv(paths["train"], index=False)
-    record["development_partition_sha256"] = _sha(paths["train"])
-    result = validate_frozen_benchmark_record(
-        record, canonical_path=canonical, partition_paths=paths
-    )
+    _refresh_partition_hash(paths, record, "train")
+    result = _audit(canonical, paths, record)
     assert not result["valid"]
     assert any("Unit mismatch" in error for error in result["errors"])
     assert any("missing identity columns" in error for error in result["errors"])
+
+
+def test_freeze_audit_fails_when_partition_image_is_absent_from_canonical(tmp_path):
+    canonical, paths, record = _fixture(tmp_path)
+    train = pd.read_csv(paths["train"])
+    train.loc[0, "image_id"] = "not-in-canonical"
+    train.to_csv(paths["train"], index=False)
+    _refresh_partition_hash(paths, record, "train")
+    result = _audit(canonical, paths, record)
+    assert not result["valid"]
+    assert any("absent from the canonical table" in error for error in result["errors"])
+
+
+def test_freeze_audit_fails_when_partition_identity_or_target_disagrees(tmp_path):
+    canonical, paths, record = _fixture(tmp_path)
+    train = pd.read_csv(paths["train"])
+    train.loc[0, "patient_id"] = "wrong-patient"
+    train.loc[1, "target_value"] = 99.0
+    train.to_csv(paths["train"], index=False)
+    _refresh_partition_hash(paths, record, "train")
+    result = _audit(canonical, paths, record)
+    assert not result["valid"]
+    assert any("patient_id values do not match" in error for error in result["errors"])
+    assert any("target_value values do not match" in error for error in result["errors"])
+
+
+def test_freeze_audit_fails_when_canonical_image_id_is_duplicated(tmp_path):
+    canonical, paths, record = _fixture(tmp_path)
+    original = pd.read_csv(canonical)
+    pd.concat([original, original.iloc[[0]]], ignore_index=True).to_csv(
+        canonical, index=False
+    )
+    record["canonical_table_sha256"] = _sha(canonical)
+    result = _audit(canonical, paths, record)
+    assert not result["valid"]
+    assert any("Canonical table contains duplicate image_id" in error for error in result["errors"])
