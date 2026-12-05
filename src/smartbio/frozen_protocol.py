@@ -208,7 +208,7 @@ def validate_frozen_benchmark_record(
         elif sha256_file(path) != expected_hash:
             errors.append(f"{name} partition SHA-256 does not match the freeze record.")
         try:
-            frame = pd.read_csv(path)
+            # Preserve identifiers exactly: pandas numeric inference can collapse\n            # distinct IDs such as "001" and "1" into the same integer.\n            frame = pd.read_csv(path, dtype={column: "string" for column in IDENTITY_COLUMNS})
         except Exception as exc:
             errors.append(f"Could not read {name} partition: {exc}")
             continue
@@ -241,7 +241,7 @@ def validate_frozen_benchmark_record(
 
     if canonical_exists and len(frames) == len(PARTITIONS):
         try:
-            canonical = pd.read_csv(canonical_path)
+            # Keep canonical identifiers byte-for-byte as textual keys too.\n            canonical = pd.read_csv(\n                canonical_path, dtype={column: "string" for column in IDENTITY_COLUMNS}\n            )
         except Exception as exc:
             errors.append(f"Could not read canonical table: {exc}")
         else:
