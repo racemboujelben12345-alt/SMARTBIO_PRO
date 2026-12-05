@@ -114,7 +114,7 @@ def test_freeze_audit_fails_on_missing_identity_and_wrong_unit(tmp_path):
     result = _audit(canonical, paths, record)
     assert not result["valid"]
     assert any("Unit mismatch" in error for error in result["errors"])
-    assert any("missing identity columns" in error for error in result["errors"])
+    assert any("missing required identity/target columns" in error for error in result["errors"])
 
 
 def test_freeze_audit_fails_when_partition_image_is_absent_from_canonical(tmp_path):
@@ -151,3 +151,23 @@ def test_freeze_audit_fails_when_canonical_image_id_is_duplicated(tmp_path):
     result = _audit(canonical, paths, record)
     assert not result["valid"]
     assert any("Canonical table contains duplicate image_id" in error for error in result["errors"])
+
+
+def test_freeze_audit_fails_when_partition_target_value_is_missing(tmp_path):
+    canonical, paths, record = _fixture(tmp_path)
+    train = pd.read_csv(paths["train"]).drop(columns=["target_value"])
+    train.to_csv(paths["train"], index=False)
+    _refresh_partition_hash(paths, record, "train")
+    result = _audit(canonical, paths, record)
+    assert not result["valid"]
+    assert any("target_value" in error for error in result["errors"])
+
+
+def test_freeze_audit_fails_when_canonical_acquisition_id_is_missing(tmp_path):
+    canonical, paths, record = _fixture(tmp_path)
+    source = pd.read_csv(canonical).drop(columns=["acquisition_id"])
+    source.to_csv(canonical, index=False)
+    record["canonical_table_sha256"] = _sha(canonical)
+    result = _audit(canonical, paths, record)
+    assert not result["valid"]
+    assert any("acquisition_id" in error for error in result["errors"])
