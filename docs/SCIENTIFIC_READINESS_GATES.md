@@ -23,9 +23,14 @@ patient-level split separation. It is a data-integrity result only.
   white balance, working distance, incidence angle and illumination;
 - patient, image and acquisition identity fields.
 
+An acquisition ID must come from an explicit source mapping. It is not inferred
+from `image_id`; if the source does not provide acquisition identity, the
+quantitative gate fails closed.
+
 A reference measurement ID may be shared by multiple images when those images
 are tied to the same laboratory measurement. This does not make those images
-independent; patient/acquisition/sample separation remains a separate control.
+independent; patient/acquisition/sample separation must be checked in the
+separate partition-provenance audit before benchmark execution.
 
 Exploratory ROI labels (including tongue and fingertip) may be retained during
 ingestion, but they do not pass the strict quantitative ROI contract.
