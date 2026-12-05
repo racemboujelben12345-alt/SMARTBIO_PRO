@@ -15,6 +15,37 @@ TARGET_ROIS = {
 }
 
 
+def _integer_metadata_value(value, field_name: str) -> int:
+    """Convert metadata to an integer only when it is finite and integral."""
+    if isinstance(value, (bool, np.bool_)):
+        raise ValueError(f"{field_name} must be an integer value, not boolean.")
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{field_name} must be a finite integer value.") from exc
+    if not np.isfinite(numeric) or not numeric.is_integer():
+        raise ValueError(f"{field_name} must be a finite integer value; fractional values are not allowed.")
+    return int(numeric)
+
+
+def roi_box_from_values(x0, y0, x1, y1) -> "ROIBox":
+    """Build an ROI box without silently truncating fractional metadata."""
+    return ROIBox(
+        _integer_metadata_value(x0, "roi_x0"),
+        _integer_metadata_value(y0, "roi_y0"),
+        _integer_metadata_value(x1, "roi_x1"),
+        _integer_metadata_value(y1, "roi_y1"),
+    )
+
+
+def image_dimensions_from_values(width, height) -> tuple[int, int]:
+    """Validate image dimensions before using them in ROI geometry checks."""
+    return (
+        _integer_metadata_value(width, "image_width"),
+        _integer_metadata_value(height, "image_height"),
+    )
+
+
 @dataclass(frozen=True)
 class ROIBox:
     x0: int

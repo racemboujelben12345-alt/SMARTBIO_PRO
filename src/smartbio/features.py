@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from .biophysics import chromaticity, relative_optical_density, srgb_to_linear
+from .roi import roi_box_from_values
 
 
 @dataclass(frozen=True)
@@ -112,11 +113,10 @@ def center_roi(image, fraction=0.60):
 def roi_from_metadata(image, row):
     keys = ("roi_x0", "roi_y0", "roi_x1", "roi_y1")
     if all(k in row.index and pd.notna(row[k]) for k in keys):
-        x0, y0, x1, y1 = [int(row[k]) for k in keys]
+        box = roi_box_from_values(*(row[k] for k in keys))
         h, w = image.shape[:2]
-        if not (0 <= x0 < x1 <= w and 0 <= y0 < y1 <= h):
-            raise ValueError("Explicit ROI box is outside image bounds.")
-        return image[y0:y1, x0:x1].copy()
+        box.validate(w, h)
+        return image[box.y0:box.y1, box.x0:box.x1].copy()
     if "roi_type" in row.index and pd.notna(row.get("roi_type")):
         raise ValueError("roi_type is specified but ROI coordinates are missing; refusing to use a center ROI.")
     raise ValueError("Explicit ROI coordinates are required for scientific feature extraction.")

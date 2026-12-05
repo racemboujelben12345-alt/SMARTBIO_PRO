@@ -87,3 +87,24 @@ def test_runner_fails_invalid_target_roi():
     result = run_quantitative_experiment(bad, [10.2,10.8,12.1], **kwargs())
     assert not result.passed
     assert any("roi provenance" in e.lower() for e in result.preflight_errors)
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [
+        ("roi_x0", 10.5),
+        ("roi_y1", float("nan")),
+        ("roi_x1", float("inf")),
+        ("image_width", 200.5),
+        ("image_height", float("inf")),
+    ],
+)
+def test_runner_rejects_non_integral_or_nonfinite_roi_metadata(column, value):
+    bad = frame().copy()
+    bad[column] = bad[column].astype("float64")
+    bad.loc[0, column] = value
+    result = run_quantitative_experiment(
+        bad, [10.2, 10.8, 12.1], **kwargs()
+    )
+    assert not result.passed
+    assert any("invalid ROI provenance" in error for error in result.preflight_errors)

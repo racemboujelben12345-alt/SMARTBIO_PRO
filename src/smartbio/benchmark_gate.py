@@ -8,7 +8,13 @@ import pandas as pd
 from .acquisition import acquisition_gate
 from .benchmark import build_benchmark_report
 from .provenance_audit import audit_partitions
-from .roi import ROIBox, validate_roi_geometry, validate_roi_type
+from .roi import (
+    ROIBox,
+    image_dimensions_from_values,
+    roi_box_from_values,
+    validate_roi_geometry,
+    validate_roi_type,
+)
 from .target_provenance import validate_target_provenance_frame
 
 
@@ -58,16 +64,16 @@ def _validate_roi_provenance(frame: pd.DataFrame) -> list[str]:
             if not roi_type:
                 raise ValueError("roi_type must be non-empty.")
             validate_roi_type(str(biomarker.loc[idx]).strip().lower(), roi_type)
-            box = ROIBox(
-                int(row["roi_x0"]),
-                int(row["roi_y0"]),
-                int(row["roi_x1"]),
-                int(row["roi_y1"]),
+            box = roi_box_from_values(
+                row["roi_x0"], row["roi_y0"], row["roi_x1"], row["roi_y1"]
+            )
+            image_width, image_height = image_dimensions_from_values(
+                row["image_width"], row["image_height"]
             )
             validate_roi_geometry(
                 box,
-                image_width=int(row["image_width"]),
-                image_height=int(row["image_height"]),
+                image_width=image_width,
+                image_height=image_height,
             )
         except (TypeError, ValueError, OverflowError) as exc:
             errors.append(f"row {idx}: invalid ROI provenance: {exc}")

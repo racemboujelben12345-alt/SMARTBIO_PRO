@@ -44,3 +44,39 @@ def test_nonfinite_input_rejected():
     roi[0, 0, 0] = np.nan
     with pytest.raises(ValueError):
         extract_biophysical_features(roi)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [10.5, float("nan"), float("inf"), -float("inf"), True],
+)
+def test_roi_from_metadata_rejects_fractional_and_nonfinite_coordinates(value):
+    import pandas as pd
+    from smartbio.features import roi_from_metadata
+
+    image = np.zeros((120, 120, 3), dtype=np.uint8)
+    row = pd.Series({
+        "roi_x0": value,
+        "roi_y0": 10,
+        "roi_x1": 100,
+        "roi_y1": 100,
+        "roi_type": "conjunctiva",
+    })
+    with pytest.raises(ValueError):
+        roi_from_metadata(image, row)
+
+
+def test_roi_from_metadata_accepts_integral_float_coordinates():
+    import pandas as pd
+    from smartbio.features import roi_from_metadata
+
+    image = np.arange(120 * 120 * 3, dtype=np.uint8).reshape(120, 120, 3)
+    row = pd.Series({
+        "roi_x0": 10.0,
+        "roi_y0": 10.0,
+        "roi_x1": 100.0,
+        "roi_y1": 100.0,
+        "roi_type": "conjunctiva",
+    })
+    result = roi_from_metadata(image, row)
+    assert result.shape == (90, 90, 3)

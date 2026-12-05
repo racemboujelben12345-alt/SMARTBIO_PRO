@@ -15,7 +15,10 @@ import numpy as np
 import pandas as pd
 
 from .provenance_audit import audit_partitions
-from .quantitative_runner import run_quantitative_experiment
+from .quantitative_runner import (
+    run_quantitative_experiment,
+    validate_quantitative_partition,
+)
 from .regression import make_baselines
 from .uncertainty import fit_split_conformal, interval_metrics, predict_interval
 
@@ -142,6 +145,25 @@ def run_scientific_experiment(
             raise ValueError(f"{name} partition must not be empty.")
         _validate_targets(frame, biomarker=config.biomarker, unit=config.unit, name=name)
         _validate_features(frame, config.feature_columns, name)
+
+    # Run the full quantitative contract on every partition before fitting.
+    # No model is fitted when target provenance, acquisition metadata, or ROI
+    # geometry fails validation.
+    preflight_errors: list[str] = []
+    for name, frame in partitions.items():
+        preflight_errors.extend(
+            validate_quantitative_partition(
+                frame,
+                name,
+                biomarker=config.biomarker,
+                unit=config.unit,
+            )
+        )
+    if preflight_errors:
+        raise ValueError(
+            "Quantitative preflight failed before model fitting: "
+            + "; ".join(preflight_errors)
+        )
 
     identity = audit_partitions(partitions, sample_col="image_id")
     if not identity.passed:

@@ -85,3 +85,21 @@ def test_partition_overlap_fails():
         n_permutations=200,
     )
     assert not result.passed
+
+
+def test_gate_rejects_fractional_roi_coordinate():
+    f = frame()
+    f["roi_x0"] = f["roi_x0"].astype("float64")
+    f.loc[0, "roi_x0"] = 10.5
+    result = run(f)
+    assert not result.passed
+    assert any("invalid ROI provenance" in error for error in result.errors)
+
+
+def test_gate_rejects_fractional_image_dimensions():
+    f = frame()
+    f["image_width"] = f["image_width"].astype("float64")
+    f.loc[0, "image_width"] = 200.5
+    result = run(f)
+    assert not result.passed
+    assert any("invalid ROI provenance" in error for error in result.errors)
