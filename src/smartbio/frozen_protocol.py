@@ -12,6 +12,9 @@ from .validator import EXPECTED_UNITS
 
 
 IDENTITY_COLUMNS = ("patient_id", "acquisition_id", "image_id")
+CANONICAL_REQUIRED_COLUMNS = (
+    "patient_id", "image_id", "biomarker", "target_unit", "target_value",
+)
 PARTITIONS = ("train", "calibration", "test")
 REQUIRED_RECORD_FIELDS = (
     "biomarker", "target_unit", "dataset_name", "dataset_version",
@@ -45,13 +48,134 @@ def _nonempty(value: object) -> bool:
     return True
 
 
+def _clean_identity(frame: pd.DataFrame, column: str) -> pd.Series:
+    """Normalize an identity column without turning nulls into the string 'nan'."""
+    return frame[column].astype("string").str.strip()
+
+
+def _validate_partition_membership(
+    canonical: pd.DataFrame,
+    partitions: Mapping[str, pd.DataFrame],
+    biomarker: str,
+    unit: str,
+    errors: list[str],
+) -> None:
+    """Require every partition row to resolve to one canonical image record."""
+    missing = set(CANONICAL_REQUIRED_COLUMNS) - set(canonical.columns)
+    if missing:
+        errors.append(
+            f"Canonical table missing required membership columns: {sorted(missing)}."
+        )
+        return
+
+    canonical_frame = canonical.copy()
+    for column in ("patient_id", "image_id", "biomarker", "target_unit"):
+        canonical_frame[column] = _clean_identity(canonical_frame, column)
+
+    for column in ("patient_id", "image_id", "biomarker", "target_unit"):
+        values = canonical_frame[column]
+        if values.isna().any() or values.eq("").any():
+            errors.append(f"Canonical table has missing/empty {column} values.")
+
+    canonical_image_ids = canonical_frame["image_id"]
+    if canonical_image_ids.duplicated().any():
+        duplicates = canonical_image_ids[canonical_image_ids.duplicated(keep=False)]
+        errors.append(
+            "Canonical table contains duplicate image_id values: "
+            f"{sorted(duplicates.dropna().astype(str).unique().tolist())[:10]}."
+        )
+
+    if "acquisition_id" in canonical_frame.columns:
+        canonical_frame["acquisition_id"] = _clean_identity(
+            canonical_frame, "acquisition_id"
+        )
+
+    canonical_targets = pd.to_numeric(
+        canonical_frame["target_value"], errors="coerce"
+    )
+    if canonical_targets.isna().any():
+        errors.append("Canonical table has missing/non-numeric target_value values.")
+
+    if not canonical_frame["biomarker"].dropna().eq(biomarker).all():
+        errors.append("Canonical table biomarker does not match the freeze record.")
+    if not canonical_frame["target_unit"].dropna().eq(unit).all():
+        errors.append("Canonical table target_unit does not match the freeze record.")
+
+    if canonical_image_ids.isna().any() or canonical_image_ids.eq("").any():
+        return
+
+    # A unique image_id is the canonical row key. Patient, acquisition (when
+    # available), biomarker, unit and target values are checked against it.
+    canonical_index = canonical_frame.set_index("image_id", drop=False)
+    canonical_ids = set(canonical_index.index.dropna().astype(str))
+
+    for partition_name, partition in partitions.items():
+        partition_ids = _clean_identity(partition, "image_id")
+        unknown = sorted(set(partition_ids.dropna().astype(str)) - canonical_ids)
+        if unknown:
+            errors.append(
+                f"{partition_name} partition contains image_id values absent "
+                f"from the canonical table: {unknown[:10]}."
+            )
+
+        matched_mask = partition_ids.isin(canonical_index.index)
+        if not matched_mask.any():
+            continue
+        matched = partition.loc[matched_mask].copy()
+        matched_ids = partition_ids.loc[matched_mask]
+        canonical_rows = canonical_index.loc[matched_ids.astype(str)].reset_index(drop=True)
+
+        for column in ("patient_id", "biomarker", "target_unit"):
+            partition_values = _clean_identity(matched, column).reset_index(drop=True)
+            canonical_values = _clean_identity(canonical_rows, column).reset_index(drop=True)
+            mismatch = partition_values.ne(canonical_values) | partition_values.isna()
+            if mismatch.any():
+                errors.append(
+                    f"{partition_name} partition {column} values do not match "
+                    "the canonical table for their image_id."
+                )
+
+        if "acquisition_id" in canonical_rows.columns:
+            if "acquisition_id" not in matched.columns:
+                errors.append(
+                    f"{partition_name} partition is missing acquisition_id "
+                    "required by the canonical table."
+                )
+            else:
+                left = _clean_identity(matched, "acquisition_id").reset_index(drop=True)
+                right = _clean_identity(canonical_rows, "acquisition_id").reset_index(drop=True)
+                if (left.ne(right) | left.isna()).any():
+                    errors.append(
+                        f"{partition_name} partition acquisition_id values do not "
+                        "match the canonical table for their image_id."
+                    )
+
+        if "target_value" in matched.columns:
+            partition_targets = pd.to_numeric(
+                matched["target_value"], errors="coerce"
+            ).reset_index(drop=True)
+            canonical_values = pd.to_numeric(
+                canonical_rows["target_value"], errors="coerce"
+            ).reset_index(drop=True)
+            equal = (
+                partition_targets.notna()
+                & canonical_values.notna()
+                & (partition_targets - canonical_values).abs().le(1e-12)
+            )
+            if not equal.all():
+                errors.append(
+                    f"{partition_name} partition target_value values do not "
+                    "match the canonical table for their image_id."
+                )
+
+
 def validate_frozen_benchmark_record(
     record: Mapping[str, object],
     *,
     canonical_path: str | Path,
     partition_paths: Mapping[str, str | Path],
 ) -> dict[str, object]:
-    """Validate freeze metadata, file hashes, and three-way identity separation.
+    """Validate freeze metadata, hashes, canonical membership and split separation.
 
     The function audits only the supplied artifacts. It does not train a model,
     evaluate predictions, or unlock benchmark execution.
@@ -73,9 +197,10 @@ def validate_frozen_benchmark_record(
         errors.append(f"Exactly these partition paths are required: {list(PARTITIONS)}.")
 
     canonical_hash = str(record.get("canonical_table_sha256", "")).strip().lower()
+    canonical_exists = Path(canonical_path).is_file()
     if not SHA256_RE.fullmatch(canonical_hash):
         errors.append("canonical_table_sha256 must be a 64-character hexadecimal SHA-256.")
-    elif Path(canonical_path).is_file():
+    elif canonical_exists:
         actual = sha256_file(canonical_path)
         if actual != canonical_hash:
             errors.append("Canonical table SHA-256 does not match the freeze record.")
@@ -112,10 +237,10 @@ def validate_frozen_benchmark_record(
             errors.append(f"{name} partition missing identity columns: {sorted(missing_ids)}.")
             continue
         for column in IDENTITY_COLUMNS:
-            values = frame[column].astype("string").str.strip()
+            values = _clean_identity(frame, column)
             if values.isna().any() or values.eq("").any():
                 errors.append(f"{name} partition has missing/empty {column} values.")
-        image_ids = frame["image_id"].astype("string").str.strip()
+        image_ids = _clean_identity(frame, "image_id")
         if image_ids.duplicated().any():
             errors.append(f"{name} partition contains duplicate image_id values.")
         if "biomarker" not in frame.columns or not (
@@ -128,12 +253,20 @@ def validate_frozen_benchmark_record(
             errors.append(f"{name} partition target_unit does not match the freeze record.")
         frames[name] = frame
 
+    if canonical_exists and len(frames) == len(PARTITIONS):
+        try:
+            canonical = pd.read_csv(canonical_path)
+        except Exception as exc:
+            errors.append(f"Could not read canonical table: {exc}")
+        else:
+            _validate_partition_membership(canonical, frames, biomarker, unit, errors)
+
     if len(frames) == len(PARTITIONS):
         for i, left in enumerate(PARTITIONS):
             for right in PARTITIONS[i + 1:]:
                 for column in IDENTITY_COLUMNS:
-                    a = set(frames[left][column].astype("string").str.strip())
-                    b = set(frames[right][column].astype("string").str.strip())
+                    a = set(_clean_identity(frames[left], column).dropna())
+                    b = set(_clean_identity(frames[right], column).dropna())
                     overlap = a & b
                     if overlap:
                         errors.append(
