@@ -14,6 +14,7 @@ from .audit import (
 from .splits import patient_split, assert_no_patient_overlap
 from .features import extract_dataset
 from .validator import validate_canonical
+from .readiness import assess_quantitative_eligibility
 from .acquisition import REQUIRED_QUANTITATIVE_FIELDS
 from .biophysics import validate_physical_capture
 from .quality import QualityGateConfig, assess_paths
@@ -166,20 +167,39 @@ def main():
             split_error = str(exc)
             split_report = {"passed": False, "error": split_error}
 
-        checks, passed = audit_gate(inv, qual, dups, split_report=split_report)
+        checks, integrity_passed = audit_gate(
+            inv, qual, dups, split_report=split_report
+        )
+        quantitative = assess_quantitative_eligibility(df)
+        benchmark_eligible = bool(integrity_passed and quantitative["valid"])
         report = {
             "records": int(len(df)),
             "patients": int(df["patient_id"].nunique()),
             "biomarkers": sorted(df["biomarker"].dropna().unique().tolist()),
             "checks": checks,
-            "ready_for_ml": bool(passed),
+            "data_integrity_passed": bool(integrity_passed),
+            "quantitative_eligibility": quantitative,
+            "quantitative_eligibility_passed": bool(quantitative["valid"]),
+            "benchmark_eligible": benchmark_eligible,
+            "benchmark_status": "NOT_RUN",
+            "benchmark_note": (
+                "Eligibility only. No model benchmark or performance evaluation "
+                "was executed by the audit command."
+            ),
         }
         (out/"FINAL_DATA_AUDIT.json").write_text(
             json.dumps(report, indent=2), encoding="utf-8"
         )
         print(json.dumps(report, indent=2))
-        if not passed:
-            raise SystemExit("AUDIT FAILED: dataset is not READY_FOR_ML.")
+        if not integrity_passed:
+            raise SystemExit(
+                "AUDIT FAILED: data integrity checks did not pass."
+            )
+        if not quantitative["valid"]:
+            raise SystemExit(
+                "AUDIT FAILED: quantitative eligibility is not established; "
+                "benchmark execution remains closed."
+            )
 
     elif args.cmd == "split":
         df = pd.read_csv(args.metadata)
