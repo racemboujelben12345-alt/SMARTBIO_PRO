@@ -169,7 +169,7 @@ def run_quantitative_experiment(
         partitions["development"] = development_frame
     if calibration_frame is not None:
         errors.extend(
-            _validate_partition(
+            validate_quantitative_partition(
                 calibration_frame,
                 "calibration",
                 biomarker=expected_biomarker,
