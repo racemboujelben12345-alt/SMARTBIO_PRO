@@ -17,7 +17,13 @@ from .benchmark_gate import BenchmarkGateReport, run_benchmark_gate
 from .provenance_audit import audit_partitions
 from .statistical_rigor import ExperimentManifest
 from .target_provenance import validate_target_provenance_frame
-from .roi import ROIBox, validate_roi_geometry, validate_roi_type
+from .roi import (
+    ROIBox,
+    image_dimensions_from_values,
+    roi_box_from_values,
+    validate_roi_geometry,
+    validate_roi_type,
+)
 
 
 @dataclass(frozen=True)
@@ -40,7 +46,7 @@ class QuantitativeRunReport:
         }
 
 
-def _validate_partition(
+def validate_quantitative_partition(
     frame: pd.DataFrame,
     name: str,
     *,
@@ -71,8 +77,17 @@ def _validate_partition(
                 if not roi_type:
                     raise ValueError("roi_type must be non-empty.")
                 validate_roi_type(biomarker, roi_type)
-                box = ROIBox(int(row["roi_x0"]), int(row["roi_y0"]), int(row["roi_x1"]), int(row["roi_y1"]))
-                validate_roi_geometry(box, image_width=int(row["image_width"]), image_height=int(row["image_height"]))
+                box = roi_box_from_values(
+                    row["roi_x0"], row["roi_y0"], row["roi_x1"], row["roi_y1"]
+                )
+                image_width, image_height = image_dimensions_from_values(
+                    row["image_width"], row["image_height"]
+                )
+                validate_roi_geometry(
+                    box,
+                    image_width=image_width,
+                    image_height=image_height,
+                )
             except (TypeError, ValueError, OverflowError) as exc:
                 errors.append(f"{name} row {idx}: invalid ROI provenance: {exc}")
 
@@ -133,7 +148,7 @@ def run_quantitative_experiment(
         random_seed=int(random_seed),
     )
 
-    errors = _validate_partition(
+    errors = validate_quantitative_partition(
         evaluation_frame,
         "evaluation",
         biomarker=expected_biomarker,
@@ -144,7 +159,7 @@ def run_quantitative_experiment(
     partitions = {"evaluation": evaluation_frame}
     if development_frame is not None:
         errors.extend(
-            _validate_partition(
+            validate_quantitative_partition(
                 development_frame,
                 "development",
                 biomarker=expected_biomarker,
