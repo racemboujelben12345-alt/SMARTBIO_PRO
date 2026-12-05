@@ -84,6 +84,8 @@ def _validate_partition_membership(
             "Canonical table contains duplicate image_id values: "
             f"{sorted(duplicates.dropna().astype(str).unique().tolist())[:10]}."
         )
+        # Ambiguous canonical keys cannot safely support row-level comparisons.
+        return
 
     if "acquisition_id" in canonical_frame.columns:
         canonical_frame["acquisition_id"] = _clean_identity(
