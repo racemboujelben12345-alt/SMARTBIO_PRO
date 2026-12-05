@@ -141,6 +141,7 @@ def test_engine_quantitative_preflight_runs_before_model_fit(monkeypatch, partit
     calibration = _frame(12, 8)
     test = _frame(20, 10)
     selected = {"train": train, "calibration": calibration, "test": test}[partition_name]
+    selected["roi_x0"] = selected["roi_x0"].astype("float64")
     selected.loc[selected.index[0], "roi_x0"] = 10.5
 
     def fitting_must_not_start(*args, **kwargs):
