@@ -16,7 +16,9 @@ the Phase 3 frozen-lock schema. The CLI maps `--train`, `--calibration`, and
 `--test` to those three named digests.
 
 Partition files are CSVs containing `patient_id`, `acquisition_id`,
-`image_id`, `biomarker`, `target_unit`, and `target_value`. The canonical
+`image_id`, `biomarker`, `target_unit`, and `target_value`. Identity columns
+are read as strings so leading zeroes and other textual identifier details are
+preserved exactly; for example, `001` is not treated as `1`. The canonical
 table must contain `patient_id`, `acquisition_id`, `image_id`,
 `biomarker`, `target_unit`, and `target_value`; all identity values must
 be non-empty and `image_id` must be unique. Acquisition identity is compared
