@@ -133,3 +133,29 @@ def test_engine_abstention_policy_is_explicit():
         n_permutations=200,
     )
     assert report.abstained_test == 0
+
+
+@pytest.mark.parametrize("partition_name", ["train", "calibration", "test"])
+def test_engine_quantitative_preflight_runs_before_model_fit(monkeypatch, partition_name):
+    train = _frame(0, 12)
+    calibration = _frame(12, 8)
+    test = _frame(20, 10)
+    selected = {"train": train, "calibration": calibration, "test": test}[partition_name]
+    selected.loc[selected.index[0], "roi_x0"] = 10.5
+
+    def fitting_must_not_start(*args, **kwargs):
+        raise AssertionError("model construction must not occur after failed preflight")
+
+    monkeypatch.setattr(
+        "smartbio.scientific_experiment.make_baselines",
+        fitting_must_not_start,
+    )
+    with pytest.raises(ValueError, match="Quantitative preflight failed before model fitting"):
+        run_scientific_experiment(
+            train,
+            calibration,
+            test,
+            config=_config(),
+            n_bootstrap=100,
+            n_permutations=100,
+        )
