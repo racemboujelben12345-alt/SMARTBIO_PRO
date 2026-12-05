@@ -16,11 +16,11 @@ the Phase 3 frozen-lock schema. The CLI maps `--train`, `--calibration`, and
 `--test` to those three named digests.
 
 Partition files are CSVs containing `patient_id`, `acquisition_id`,
-`image_id`, `biomarker`, and `target_unit`. If the canonical table
-contains `acquisition_id`, each partition's acquisition ID is checked against
-the canonical row too. The canonical table must contain
-`patient_id`, `image_id`, `biomarker`, `target_unit`, and
-`target_value`; `image_id` must be unique and non-empty.
+`image_id`, `biomarker`, `target_unit`, and `target_value`. The canonical
+table must contain `patient_id`, `acquisition_id`, `image_id`,
+`biomarker`, `target_unit`, and `target_value`; all identity values must
+be non-empty and `image_id` must be unique. Acquisition identity is compared
+for every partition row, not treated as optional.
 
 ## Canonical-to-partition integrity
 
@@ -46,7 +46,7 @@ smartbio freeze-audit \
 ```
 
 The command returns non-zero on any missing field, hash mismatch, empty
-partition, missing/empty identity, duplicate image ID within a partition,
+partition, missing/empty identity or target values, duplicate image ID within a partition,
 duplicate canonical image ID, unknown partition image ID, canonical/partition
 identity or target mismatch, target/unit mismatch, or patient/acquisition/image
 overlap across partitions.
