@@ -27,6 +27,7 @@ from .optical_pipeline import OpticalPreprocessConfig, preprocess_roi
 from .features import roi_from_metadata
 from .roi import validate_roi_type
 from .scientific_experiment import ScientificExperimentConfig, run_scientific_experiment
+from .frozen_protocol import validate_frozen_benchmark_record
 
 def mapping_from_yaml(path):
     cfg = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
@@ -119,6 +120,14 @@ def main():
     p = sub.add_parser("quality")
     p.add_argument("--images", required=True)
     p.add_argument("--config", required=True)
+    p.add_argument("--output", required=True)
+
+    p = sub.add_parser("freeze-audit")
+    p.add_argument("--record", required=True)
+    p.add_argument("--canonical", required=True)
+    p.add_argument("--train", required=True)
+    p.add_argument("--calibration", required=True)
+    p.add_argument("--test", required=True)
     p.add_argument("--output", required=True)
 
     args = parser.parse_args()
@@ -450,6 +459,27 @@ def main():
         )
 
         print(json.dumps(summary, indent=2))
+
+    elif args.cmd == "freeze-audit":
+        try:
+            record = json.loads(Path(args.record).read_text(encoding="utf-8"))
+            report = validate_frozen_benchmark_record(
+                record,
+                canonical_path=args.canonical,
+                partition_paths={
+                    "train": args.train,
+                    "calibration": args.calibration,
+                    "test": args.test,
+                },
+            )
+        except Exception as exc:
+            raise SystemExit(f"FREEZE AUDIT FAILED: {exc}") from exc
+        out = Path(args.output)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(json.dumps(report, indent=2))
+        if not report["valid"]:
+            raise SystemExit("FREEZE AUDIT FAILED: frozen benchmark execution remains closed.")
 
     elif args.cmd == "physics-audit":
         df = pd.read_csv(args.metadata)
