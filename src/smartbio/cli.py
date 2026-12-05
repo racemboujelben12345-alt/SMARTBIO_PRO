@@ -460,6 +460,27 @@ def main():
 
         print(json.dumps(summary, indent=2))
 
+    elif args.cmd == "freeze-audit":
+        try:
+            record = json.loads(Path(args.record).read_text(encoding="utf-8"))
+            report = validate_frozen_benchmark_record(
+                record,
+                canonical_path=args.canonical,
+                partition_paths={
+                    "train": args.train,
+                    "calibration": args.calibration,
+                    "test": args.test,
+                },
+            )
+        except Exception as exc:
+            raise SystemExit(f"FREEZE AUDIT FAILED: {exc}") from exc
+        out = Path(args.output)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(json.dumps(report, indent=2))
+        if not report["valid"]:
+            raise SystemExit("FREEZE AUDIT FAILED: frozen benchmark execution remains closed.")
+
     elif args.cmd == "physics-audit":
         df = pd.read_csv(args.metadata)
         records = []
