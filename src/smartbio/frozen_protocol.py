@@ -46,6 +46,16 @@ def _nonempty(value: object) -> bool:
         return bool(value.strip())
     if isinstance(value, (list, tuple, dict, set)):
         return bool(value)
+    try:
+        # JSON parsers may accept NaN/Infinity even though they are not valid
+        # scientific metadata. Treat all scalar null/non-finite values as absent.
+        missing = pd.isna(value)
+        if isinstance(missing, bool) and missing:
+            return False
+        if isinstance(value, (int, float)) and not pd.notna(value):
+            return False
+    except (TypeError, ValueError):
+        pass
     return True
 
 
@@ -85,7 +95,6 @@ def _validate_partition_membership(
             "Canonical table contains duplicate image_id values: "
             f"{sorted(duplicates.dropna().astype(str).unique().tolist())[:10]}."
         )
-        # Ambiguous canonical keys cannot safely support row-level comparisons.
         return
 
     canonical_targets = pd.to_numeric(
@@ -102,8 +111,6 @@ def _validate_partition_membership(
     if canonical_image_ids.isna().any() or canonical_image_ids.eq("").any():
         return
 
-    # A unique image_id is the canonical row key. Patient, acquisition,
-    # biomarker, unit and target values are checked against it.
     canonical_index = canonical_frame.set_index("image_id", drop=False)
     canonical_ids = set(canonical_index.index.dropna().astype(str))
 
@@ -208,8 +215,6 @@ def validate_frozen_benchmark_record(
         elif sha256_file(path) != expected_hash:
             errors.append(f"{name} partition SHA-256 does not match the freeze record.")
         try:
-            # Preserve identifiers exactly: pandas numeric inference can collapse
-            # distinct IDs such as "001" and "1" into the same integer.
             frame = pd.read_csv(path, dtype={column: "string" for column in IDENTITY_COLUMNS})
         except Exception as exc:
             errors.append(f"Could not read {name} partition: {exc}")
@@ -231,19 +236,14 @@ def validate_frozen_benchmark_record(
         image_ids = _clean_identity(frame, "image_id")
         if image_ids.duplicated().any():
             errors.append(f"{name} partition contains duplicate image_id values.")
-        if "biomarker" not in frame.columns or not (
-            frame["biomarker"].astype(str).str.strip().str.lower() == biomarker
-        ).all():
+        if not (frame["biomarker"].astype(str).str.strip().str.lower() == biomarker).all():
             errors.append(f"{name} partition biomarker does not match the freeze record.")
-        if "target_unit" not in frame.columns or not (
-            frame["target_unit"].astype(str).str.strip() == unit
-        ).all():
+        if not (frame["target_unit"].astype(str).str.strip() == unit).all():
             errors.append(f"{name} partition target_unit does not match the freeze record.")
         frames[name] = frame
 
     if canonical_exists and len(frames) == len(PARTITIONS):
         try:
-            # Keep canonical identifiers byte-for-byte as textual keys too.
             canonical = pd.read_csv(
                 canonical_path, dtype={column: "string" for column in IDENTITY_COLUMNS}
             )
