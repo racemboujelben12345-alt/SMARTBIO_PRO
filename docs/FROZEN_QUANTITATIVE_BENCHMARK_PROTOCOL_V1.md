@@ -26,11 +26,14 @@ artifacts, uncertainty calibrators, predictions, and reports.
 | Branch | Reference target | Unit | Permitted ROI contract |
 |---|---|---|---|
 | Hemoglobin | Traceable laboratory Hb/CBC | g/dL | conjunctiva or nail-bed |
-| Bilirubin | Traceable laboratory total serum bilirubin (TSB), or a separately justified reference | Explicitly declared per dataset | forehead, sternum, or abdomen |
+| Bilirubin | Traceable laboratory total serum bilirubin (TSB), or a separately justified reference | mg/dL (canonical project unit) | forehead, sternum, or abdomen |
 
 Do not pool targets, share labels, infer a missing unit, or transfer an ROI
-contract from one branch to the other. A bilirubin dataset with classification
-labels only is not a quantitative regression benchmark.
+contract from one branch to the other. The canonical quantitative contract
+uses mg/dL for bilirubin; a source dataset in another unit must undergo an
+explicit, traceable unit conversion before canonical validation. Preserve the
+source value/unit and conversion provenance. A bilirubin dataset with
+classification labels only is not a quantitative regression benchmark.
 
 ## 2. Partition contract
 
