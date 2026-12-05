@@ -31,12 +31,22 @@ def test_missing_provenance_fails_strict():
     with pytest.raises(ValueError,match="target provenance"):
         build_canonical(raw(),m,"demo","hemoglobin","g/dL",require_target_provenance=True)
 
+def test_missing_acquisition_id_is_not_synthesized_from_image_id():
+    out = build_canonical(raw(), mapping(), "demo", "hemoglobin", "g/dL")
+    assert out["image_id"].notna().all()
+    assert out["acquisition_id"].isna().all()
+
+def test_explicit_acquisition_id_is_preserved():
+    frame = raw()
+    frame["acq"] = ["session-1", "session-2"]
+    m = ColumnMapping(**{**mapping().__dict__, "acquisition_id": "acq"})
+    out = build_canonical(frame, m, "demo", "hemoglobin", "g/dL")
+    assert out["acquisition_id"].tolist() == ["session-1", "session-2"]
 
 def test_strict_roi_provenance_requires_explicit_geometry():
     m = mapping()
     with pytest.raises(ValueError, match="ROI provenance"):
         build_canonical(raw(), m, "demo", "hemoglobin", "g/dL", require_roi_provenance=True)
-
 
 def test_strict_roi_provenance_accepts_explicit_geometry():
     frame = raw()
