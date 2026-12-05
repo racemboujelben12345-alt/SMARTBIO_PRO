@@ -1,0 +1,100 @@
+import hashlib
+import json
+
+import pandas as pd
+
+from smartbio.frozen_protocol import validate_frozen_benchmark_record
+
+
+def _sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _fixture(tmp_path):
+    canonical = tmp_path / "canonical.csv"
+    canonical.write_text("image_id,target_value\ni1,12.0\n", encoding="utf-8")
+    frames = {
+        "train": pd.DataFrame({
+            "patient_id": ["p1", "p2"], "acquisition_id": ["a1", "a2"],
+            "image_id": ["i1", "i2"], "biomarker": ["hemoglobin"] * 2,
+            "target_unit": ["g/dL"] * 2,
+        }),
+        "calibration": pd.DataFrame({
+            "patient_id": ["p3"], "acquisition_id": ["a3"],
+            "image_id": ["i3"], "biomarker": ["hemoglobin"],
+            "target_unit": ["g/dL"],
+        }),
+        "test": pd.DataFrame({
+            "patient_id": ["p4"], "acquisition_id": ["a4"],
+            "image_id": ["i4"], "biomarker": ["hemoglobin"],
+            "target_unit": ["g/dL"],
+        }),
+    }
+    paths = {}
+    for name, frame in frames.items():
+        paths[name] = tmp_path / f"{name}.csv"
+        frame.to_csv(paths[name], index=False)
+    record = {
+        "biomarker": "hemoglobin", "target_unit": "g/dL",
+        "dataset_name": "synthetic-test-only", "dataset_version": "1",
+        "dataset_source_and_license": "synthetic fixture; not real data",
+        "canonical_table_sha256": _sha(canonical),
+        "partition_hashes": {name: _sha(path) for name, path in paths.items()},
+        "roi_contract": "test fixture only", "ordered_feature_columns": ["feature_1"],
+        "preprocessing_and_quality_gate_version": "test",
+        "model_and_hyperparameters": {"model": "ridge"},
+        "calibration_artifact_identity": "synthetic-calibration",
+        "uncertainty_configuration": {"alpha": 0.1}, "random_seed": 42,
+        "software_commit": "a" * 40, "environment_record": "test environment",
+        "analysis_plan": "test only", "runtime_manifest_hash": "test-runtime-hash",
+    }
+    return canonical, paths, record
+
+
+def test_freeze_audit_passes_for_disjoint_hash_matched_partitions(tmp_path):
+    canonical, paths, record = _fixture(tmp_path)
+    result = validate_frozen_benchmark_record(
+        record, canonical_path=canonical, partition_paths=paths
+    )
+    assert result["valid"]
+    assert result["benchmark_status"] == "NOT_RUN"
+    assert result["execution_enabled"] is False
+
+
+def test_freeze_audit_fails_on_patient_acquisition_and_image_leakage(tmp_path):
+    canonical, paths, record = _fixture(tmp_path)
+    test = pd.read_csv(paths["test"])
+    test.loc[0, ["patient_id", "acquisition_id", "image_id"]] = ["p1", "a1", "i1"]
+    test.to_csv(paths["test"], index=False)
+    result = validate_frozen_benchmark_record(
+        record, canonical_path=canonical, partition_paths=paths
+    )
+    assert not result["valid"]
+    assert any("patient_id overlap" in error for error in result["errors"])
+    assert any("acquisition_id overlap" in error for error in result["errors"])
+    assert any("image_id overlap" in error for error in result["errors"])
+
+
+def test_freeze_audit_fails_when_partition_hash_changes(tmp_path):
+    canonical, paths, record = _fixture(tmp_path)
+    with paths["train"].open("a", encoding="utf-8") as stream:
+        stream.write("\n")
+    result = validate_frozen_benchmark_record(
+        record, canonical_path=canonical, partition_paths=paths
+    )
+    assert not result["valid"]
+    assert any("SHA-256 does not match" in error for error in result["errors"])
+
+
+def test_freeze_audit_fails_on_missing_identity_and_wrong_unit(tmp_path):
+    canonical, paths, record = _fixture(tmp_path)
+    record["target_unit"] = "mmol/L"
+    train = pd.read_csv(paths["train"]).drop(columns=["acquisition_id"])
+    train.to_csv(paths["train"], index=False)
+    record["partition_hashes"]["train"] = _sha(paths["train"])
+    result = validate_frozen_benchmark_record(
+        record, canonical_path=canonical, partition_paths=paths
+    )
+    assert not result["valid"]
+    assert any("Unit mismatch" in error for error in result["errors"])
+    assert any("missing identity columns" in error for error in result["errors"])
