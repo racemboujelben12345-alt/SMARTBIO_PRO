@@ -39,7 +39,9 @@ def _fixture(tmp_path):
         "dataset_name": "synthetic-test-only", "dataset_version": "1",
         "dataset_source_and_license": "synthetic fixture; not real data",
         "canonical_table_sha256": _sha(canonical),
-        "partition_hashes": {name: _sha(path) for name, path in paths.items()},
+        "development_partition_sha256": _sha(paths["train"]),
+        "calibration_partition_sha256": _sha(paths["calibration"]),
+        "frozen_test_partition_sha256": _sha(paths["test"]),
         "roi_contract": "test fixture only", "ordered_feature_columns": ["feature_1"],
         "preprocessing_and_quality_gate_version": "test",
         "model_and_hyperparameters": {"model": "ridge"},
@@ -91,7 +93,7 @@ def test_freeze_audit_fails_on_missing_identity_and_wrong_unit(tmp_path):
     record["target_unit"] = "mmol/L"
     train = pd.read_csv(paths["train"]).drop(columns=["acquisition_id"])
     train.to_csv(paths["train"], index=False)
-    record["partition_hashes"]["train"] = _sha(paths["train"])
+    record["development_partition_sha256"] = _sha(paths["train"])
     result = validate_frozen_benchmark_record(
         record, canonical_path=canonical, partition_paths=paths
     )
