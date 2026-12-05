@@ -101,6 +101,7 @@ def test_runner_fails_invalid_target_roi():
 )
 def test_runner_rejects_non_integral_or_nonfinite_roi_metadata(column, value):
     bad = frame().copy()
+    bad[column] = bad[column].astype("float64")
     bad.loc[0, column] = value
     result = run_quantitative_experiment(
         bad, [10.2, 10.8, 12.1], **kwargs()
