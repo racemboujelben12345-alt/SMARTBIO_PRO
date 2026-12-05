@@ -171,3 +171,21 @@ def test_freeze_audit_fails_when_canonical_acquisition_id_is_missing(tmp_path):
     result = _audit(canonical, paths, record)
     assert not result["valid"]
     assert any("acquisition_id" in error for error in result["errors"])
+
+
+
+def test_freeze_audit_preserves_leading_zeroes_in_identity_values(tmp_path):
+    canonical, paths, record = _fixture(tmp_path)
+    source = pd.read_csv(canonical, dtype={"image_id": "string"})
+    source.loc[0, "image_id"] = "001"
+    source.to_csv(canonical, index=False)
+    record["canonical_table_sha256"] = _sha(canonical)
+
+    train = pd.read_csv(paths["train"], dtype={"image_id": "string"})
+    train.loc[0, "image_id"] = "1"
+    train.to_csv(paths["train"], index=False)
+    _refresh_partition_hash(paths, record, "train")
+
+    result = _audit(canonical, paths, record)
+    assert not result["valid"]
+    assert any("image_id values absent from the canonical table" in error for error in result["errors"])
