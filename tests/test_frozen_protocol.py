@@ -189,3 +189,12 @@ def test_freeze_audit_preserves_leading_zeroes_in_identity_values(tmp_path):
     result = _audit(canonical, paths, record)
     assert not result["valid"]
     assert any("image_id values absent from the canonical table" in error for error in result["errors"])
+
+
+
+def test_freeze_audit_rejects_non_finite_required_metadata(tmp_path):
+    canonical, paths, record = _fixture(tmp_path)
+    record["runtime_manifest_hash"] = float("nan")
+    result = _audit(canonical, paths, record)
+    assert not result["valid"]
+    assert any("runtime_manifest_hash" in error for error in result["errors"])

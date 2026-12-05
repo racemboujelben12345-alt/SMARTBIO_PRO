@@ -9,7 +9,9 @@ score the frozen test for predictions, or enable benchmark execution.
 ## Required inputs
 
 A JSON freeze record must contain the fields listed in
-`REQUIRED_RECORD_FIELDS` in `src/smartbio/frozen_protocol.py`. It must
+`REQUIRED_RECORD_FIELDS` in `src/smartbio/frozen_protocol.py`. Required values
+must be present and non-empty; scalar nulls and non-finite numeric values
+(`NaN`, positive infinity, or negative infinity) are rejected. It must
 include `canonical_table_sha256`, `development_partition_sha256`,
 `calibration_partition_sha256`, and `frozen_test_partition_sha256`, matching
 the Phase 3 frozen-lock schema. The CLI maps `--train`, `--calibration`, and
