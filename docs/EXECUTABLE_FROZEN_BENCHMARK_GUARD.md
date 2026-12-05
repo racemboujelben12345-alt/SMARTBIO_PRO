@@ -10,7 +10,10 @@ for predictions, or enable benchmark execution.
 
 A JSON freeze record must contain the fields listed in
 `REQUIRED_RECORD_FIELDS` in `src/smartbio/frozen_protocol.py`. It must
-include SHA-256 digests for the canonical table and each partition file.
+include `canonical_table_sha256`, `development_partition_sha256`,
+`calibration_partition_sha256`, and `frozen_test_partition_sha256`, matching
+the Phase 3 frozen-lock schema. The CLI maps `--train`, `--calibration`, and
+`--test` to those three named digests.
 Partition files are CSVs containing `patient_id`, `acquisition_id`,
 `image_id`, `biomarker`, and `target_unit`.
 
