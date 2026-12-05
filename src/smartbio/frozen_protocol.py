@@ -13,7 +13,8 @@ from .validator import EXPECTED_UNITS
 
 IDENTITY_COLUMNS = ("patient_id", "acquisition_id", "image_id")
 CANONICAL_REQUIRED_COLUMNS = (
-    "patient_id", "image_id", "biomarker", "target_unit", "target_value",
+    "patient_id", "acquisition_id", "image_id", "biomarker",
+    "target_unit", "target_value",
 )
 PARTITIONS = ("train", "calibration", "test")
 REQUIRED_RECORD_FIELDS = (
@@ -69,10 +70,10 @@ def _validate_partition_membership(
         return
 
     canonical_frame = canonical.copy()
-    for column in ("patient_id", "image_id", "biomarker", "target_unit"):
+    for column in ("patient_id", "acquisition_id", "image_id", "biomarker", "target_unit"):
         canonical_frame[column] = _clean_identity(canonical_frame, column)
 
-    for column in ("patient_id", "image_id", "biomarker", "target_unit"):
+    for column in ("patient_id", "acquisition_id", "image_id", "biomarker", "target_unit"):
         values = canonical_frame[column]
         if values.isna().any() or values.eq("").any():
             errors.append(f"Canonical table has missing/empty {column} values.")
@@ -86,11 +87,6 @@ def _validate_partition_membership(
         )
         # Ambiguous canonical keys cannot safely support row-level comparisons.
         return
-
-    if "acquisition_id" in canonical_frame.columns:
-        canonical_frame["acquisition_id"] = _clean_identity(
-            canonical_frame, "acquisition_id"
-        )
 
     canonical_targets = pd.to_numeric(
         canonical_frame["target_value"], errors="coerce"
@@ -127,7 +123,7 @@ def _validate_partition_membership(
         matched_ids = partition_ids.loc[matched_mask]
         canonical_rows = canonical_index.loc[matched_ids.astype(str)].reset_index(drop=True)
 
-        for column in ("patient_id", "biomarker", "target_unit"):
+        for column in ("patient_id", "acquisition_id", "biomarker", "target_unit"):
             partition_values = _clean_identity(matched, column).reset_index(drop=True)
             canonical_values = _clean_identity(canonical_rows, column).reset_index(drop=True)
             mismatch = partition_values.ne(canonical_values) | partition_values.isna()
@@ -136,21 +132,6 @@ def _validate_partition_membership(
                     f"{partition_name} partition {column} values do not match "
                     "the canonical table for their image_id."
                 )
-
-        if "acquisition_id" in canonical_rows.columns:
-            if "acquisition_id" not in matched.columns:
-                errors.append(
-                    f"{partition_name} partition is missing acquisition_id "
-                    "required by the canonical table."
-                )
-            else:
-                left = _clean_identity(matched, "acquisition_id").reset_index(drop=True)
-                right = _clean_identity(canonical_rows, "acquisition_id").reset_index(drop=True)
-                if (left.ne(right) | left.isna()).any():
-                    errors.append(
-                        f"{partition_name} partition acquisition_id values do not "
-                        "match the canonical table for their image_id."
-                    )
 
         if "target_value" in matched.columns:
             partition_targets = pd.to_numeric(
@@ -234,9 +215,12 @@ def validate_frozen_benchmark_record(
         if frame.empty:
             errors.append(f"{name} partition is empty.")
             continue
-        missing_ids = set(IDENTITY_COLUMNS) - set(frame.columns)
+        missing_ids = (set(IDENTITY_COLUMNS) | {"biomarker", "target_unit", "target_value"}) - set(frame.columns)
         if missing_ids:
-            errors.append(f"{name} partition missing identity columns: {sorted(missing_ids)}.")
+            errors.append(
+                f"{name} partition missing required identity/target columns: "
+                f"{sorted(missing_ids)}."
+            )
             continue
         for column in IDENTITY_COLUMNS:
             values = _clean_identity(frame, column)
