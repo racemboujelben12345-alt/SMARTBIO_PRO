@@ -25,10 +25,8 @@ for every partition row, not treated as optional.
 ## Canonical-to-partition integrity
 
 Every partition image ID must exist in the hash-verified canonical table.
-For each matched image, the guard compares patient identity, biomarker, and
-target unit. It also compares acquisition identity when that column exists in
-the canonical table, and compares `target_value` when supplied in the
-partition. Duplicate canonical image IDs are rejected because they make a
+For each matched image, the guard compares patient and acquisition
+identity, biomarker, target unit, and target value. Duplicate canonical image IDs are rejected because they make a
 partition row ambiguous. Hash-matched partition files are not accepted merely
 because their IDs are mutually disjoint: their rows must resolve back to the
 canonical source table.
