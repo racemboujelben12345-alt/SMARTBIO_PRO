@@ -2,7 +2,11 @@
 from __future__ import annotations
 
 import hashlib
+import math
+import numbers
 import re
+
+import numpy as np
 from pathlib import Path
 from typing import Mapping
 
@@ -47,15 +51,18 @@ def _nonempty(value: object) -> bool:
     if isinstance(value, (list, tuple, dict, set)):
         return bool(value)
     try:
-        # JSON parsers may accept NaN/Infinity even though they are not valid
-        # scientific metadata. Treat all scalar null/non-finite values as absent.
+        # pandas may return either bool or numpy.bool_ for scalar null checks.
         missing = pd.isna(value)
-        if isinstance(missing, bool) and missing:
-            return False
-        if isinstance(value, (int, float)) and not pd.notna(value):
+        if isinstance(missing, (bool, np.bool_)) and bool(missing):
             return False
     except (TypeError, ValueError):
         pass
+    if isinstance(value, numbers.Real):
+        try:
+            if not math.isfinite(float(value)):
+                return False
+        except (TypeError, ValueError, OverflowError):
+            return False
     return True
 
 
