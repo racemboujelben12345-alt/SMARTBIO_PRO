@@ -193,8 +193,11 @@ def test_freeze_audit_preserves_leading_zeroes_in_identity_values(tmp_path):
 
 
 def test_freeze_audit_rejects_non_finite_required_metadata(tmp_path):
-    canonical, paths, record = _fixture(tmp_path)
-    record["runtime_manifest_hash"] = float("nan")
-    result = _audit(canonical, paths, record)
-    assert not result["valid"]
-    assert any("runtime_manifest_hash" in error for error in result["errors"])
+    import numpy as np
+
+    for invalid_value in (float("nan"), float("inf"), float("-inf"), np.float64("inf")):
+        canonical, paths, record = _fixture(tmp_path)
+        record["runtime_manifest_hash"] = invalid_value
+        result = _audit(canonical, paths, record)
+        assert not result["valid"]
+        assert any("runtime_manifest_hash" in error for error in result["errors"])
