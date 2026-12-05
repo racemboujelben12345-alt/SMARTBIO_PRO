@@ -14,7 +14,7 @@ target_branches:
     independent_experiment: true
   bilirubin:
     enabled: true
-    unit: explicit_per_dataset
+    unit: mg/dL
     reference: laboratory_total_serum_bilirubin_or_justified_reference
     allowed_roi_types: [forehead, sternum, abdomen]
     independent_experiment: true
