@@ -98,6 +98,7 @@ def test_gate_rejects_fractional_roi_coordinate():
 
 def test_gate_rejects_fractional_image_dimensions():
     f = frame()
+    f["image_width"] = f["image_width"].astype("float64")
     f.loc[0, "image_width"] = 200.5
     result = run(f)
     assert not result.passed
