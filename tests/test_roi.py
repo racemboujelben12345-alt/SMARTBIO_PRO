@@ -67,3 +67,32 @@ def test_crop_preserves_shape_and_values():
     result = crop(image, ROIBox(10, 20, 30, 40))
     assert result.shape == (20, 20, 3)
     assert np.array_equal(result, image[20:40, 10:30])
+
+
+@pytest.mark.parametrize(
+    "value",
+    [10.5, float("nan"), float("inf"), -float("inf"), True],
+)
+def test_roi_metadata_conversion_rejects_non_integer_values(value):
+    from smartbio.roi import roi_box_from_values
+
+    with pytest.raises(ValueError):
+        roi_box_from_values(value, 10, 50, 50)
+
+
+def test_roi_metadata_conversion_accepts_integral_numeric_values():
+    from smartbio.roi import roi_box_from_values
+
+    box = roi_box_from_values(10.0, 10, "50", 50)
+    assert (box.x0, box.y0, box.x1, box.y1) == (10, 10, 50, 50)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [200.5, float("nan"), float("inf"), True],
+)
+def test_image_dimension_metadata_conversion_rejects_invalid_values(value):
+    from smartbio.roi import image_dimensions_from_values
+
+    with pytest.raises(ValueError):
+        image_dimensions_from_values(value, 200)
