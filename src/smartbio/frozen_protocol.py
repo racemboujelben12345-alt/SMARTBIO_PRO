@@ -102,8 +102,8 @@ def _validate_partition_membership(
     if canonical_image_ids.isna().any() or canonical_image_ids.eq("").any():
         return
 
-    # A unique image_id is the canonical row key. Patient, acquisition (when
-    # available), biomarker, unit and target values are checked against it.
+    # A unique image_id is the canonical row key. Patient, acquisition,
+    # biomarker, unit and target values are checked against it.
     canonical_index = canonical_frame.set_index("image_id", drop=False)
     canonical_ids = set(canonical_index.index.dropna().astype(str))
 
