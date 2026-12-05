@@ -16,7 +16,8 @@ PARTITIONS = ("train", "calibration", "test")
 REQUIRED_RECORD_FIELDS = (
     "biomarker", "target_unit", "dataset_name", "dataset_version",
     "dataset_source_and_license", "canonical_table_sha256",
-    "partition_hashes", "roi_contract", "ordered_feature_columns",
+    "development_partition_sha256", "calibration_partition_sha256",
+    "frozen_test_partition_sha256", "roi_contract", "ordered_feature_columns",
     "preprocessing_and_quality_gate_version", "model_and_hyperparameters",
     "calibration_artifact_identity", "uncertainty_configuration",
     "random_seed", "software_commit", "environment_record",
@@ -81,10 +82,11 @@ def validate_frozen_benchmark_record(
     else:
         errors.append(f"Canonical table file not found: {canonical_path}")
 
-    partition_hashes = record.get("partition_hashes")
-    if not isinstance(partition_hashes, Mapping):
-        errors.append("partition_hashes must be a mapping with train, calibration, and test.")
-        partition_hashes = {}
+    partition_hash_fields = {
+        "train": "development_partition_sha256",
+        "calibration": "calibration_partition_sha256",
+        "test": "frozen_test_partition_sha256",
+    }
 
     frames: dict[str, pd.DataFrame] = {}
     for name in PARTITIONS:
@@ -92,7 +94,7 @@ def validate_frozen_benchmark_record(
         if path is None or not Path(path).is_file():
             errors.append(f"{name} partition file is missing.")
             continue
-        expected_hash = str(partition_hashes.get(name, "")).strip().lower()
+        expected_hash = str(record.get(partition_hash_fields[name], "")).strip().lower()
         if not SHA256_RE.fullmatch(expected_hash):
             errors.append(f"{name} partition hash must be a 64-character hexadecimal SHA-256.")
         elif sha256_file(path) != expected_hash:
