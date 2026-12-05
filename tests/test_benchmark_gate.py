@@ -89,6 +89,7 @@ def test_partition_overlap_fails():
 
 def test_gate_rejects_fractional_roi_coordinate():
     f = frame()
+    f["roi_x0"] = f["roi_x0"].astype("float64")
     f.loc[0, "roi_x0"] = 10.5
     result = run(f)
     assert not result.passed
