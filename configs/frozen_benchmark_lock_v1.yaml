@@ -1,0 +1,85 @@
+protocol:
+  id: frozen_quantitative_benchmark_v1
+  status: protocol_only
+  execution_enabled: false
+  benchmark_status: NOT_RUN
+  requires_explicit_user_review_before_execution: true
+
+target_branches:
+  hemoglobin:
+    enabled: true
+    unit: g/dL
+    reference: laboratory_hb_or_cbc
+    allowed_roi_types: [conjunctiva, nailbed]
+    independent_experiment: true
+  bilirubin:
+    enabled: true
+    unit: explicit_per_dataset
+    reference: laboratory_total_serum_bilirubin_or_justified_reference
+    allowed_roi_types: [forehead, sternum, abdomen]
+    independent_experiment: true
+
+partitions:
+  development: train
+  calibration: calibration
+  evaluation: frozen_test
+  split_unit: patient_id
+  required_identity_columns:
+    - patient_id
+    - acquisition_id
+    - image_id
+  overlap_checks:
+    - patient_id
+    - acquisition_id
+    - image_id
+  require_non_empty: true
+  image_level_random_split_allowed: false
+  test_reuse_for_model_selection_allowed: false
+
+freeze_record:
+  required:
+    - biomarker
+    - target_unit
+    - dataset_name
+    - dataset_version
+    - dataset_source_and_license
+    - canonical_table_sha256
+    - development_partition_sha256
+    - calibration_partition_sha256
+    - frozen_test_partition_sha256
+    - roi_contract
+    - ordered_feature_columns
+    - preprocessing_and_quality_gate_version
+    - model_and_hyperparameters
+    - calibration_artifact_identity
+    - uncertainty_configuration
+    - random_seed
+    - software_commit
+    - environment_record
+    - analysis_plan
+    - runtime_manifest_hash
+
+statistics:
+  confidence: 0.95
+  bootstrap_resamples: 2000
+  permutation_tests: 2000
+  cluster_unit: patient_id
+  random_seed: 42
+  primary_metrics: [mae, rmse, bland_altman_bias, bland_altman_limits]
+  supplementary_metrics: [r2, pearson]
+  correlation_alone_is_sufficient: false
+
+execution_boundaries:
+  fit_predictive_model_on: development
+  fit_uncertainty_on: calibration
+  evaluate_primary_result_on: frozen_test
+  evaluate_frozen_test_once: true
+  device_held_out_is_separate_experiment: true
+  external_validation_is_separate_dataset: true
+  missing_metadata_imputation_allowed: false
+
+claims:
+  diagnostic_claims_allowed: false
+  clinical_validity_claimed_by_software_gate: false
+  benchmark_claimed_before_execution: false
+  literature_results_as_smartbio_results: false
