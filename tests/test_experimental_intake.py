@@ -65,3 +65,70 @@ def test_missing_roi_geometry_fails(tmp_path):
     report = audit_experimental_intake(pd.DataFrame([row]), data_root=tmp_path, require_assets=False)
     assert not report["passed"]
     assert any("invalid ROI geometry" in e for e in report["errors"])
+
+
+@pytest.mark.parametrize("target", [float("inf"), -float("inf"), -1.0, True])
+def test_invalid_or_nonfinite_target_value_fails(tmp_path, target):
+    row = valid_row()
+    row["target_value"] = target
+    report = audit_experimental_intake(pd.DataFrame([row]), data_root=tmp_path, require_assets=False)
+    assert not report["passed"]
+    assert any("target_value" in e for e in report["errors"])
+
+
+def test_unvalidated_reference_type_fails(tmp_path):
+    row = valid_row()
+    row["reference_type"] = "self_reported"
+    report = audit_experimental_intake(pd.DataFrame([row]), data_root=tmp_path, require_assets=False)
+    assert not report["passed"]
+    assert any("reference_type" in e for e in report["errors"])
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("exposure_us", 0),
+        ("exposure_us", float("inf")),
+        ("iso", 0),
+        ("working_distance_mm", 0),
+        ("incidence_angle_deg", 91),
+        ("incidence_angle_deg", float("inf")),
+    ],
+)
+def test_nonfinite_or_out_of_range_acquisition_values_fail(tmp_path, field, value):
+    row = valid_row()
+    row[field] = value
+    report = audit_experimental_intake(pd.DataFrame([row]), data_root=tmp_path, require_assets=False)
+    assert not report["passed"]
+    assert any(field in e for e in report["errors"])
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("roi_x0", 10.5),
+        ("roi_x0", True),
+        ("roi_x1", float("inf")),
+        ("image_width", 640.5),
+        ("image_height", True),
+    ],
+)
+def test_fractional_boolean_or_nonfinite_roi_metadata_fails(tmp_path, field, value):
+    row = valid_row()
+    row[field] = value
+    report = audit_experimental_intake(pd.DataFrame([row]), data_root=tmp_path, require_assets=False)
+    assert not report["passed"]
+    assert any("invalid ROI geometry" in e for e in report["errors"])
+
+def test_missing_image_path_fails_even_without_asset_checks(tmp_path):
+    row = valid_row()
+    row["image_path"] = None
+
+    report = audit_experimental_intake(
+        pd.DataFrame([row]),
+        data_root=tmp_path,
+        require_assets=False,
+    )
+
+    assert not report["passed"]
+    assert any("missing required field image_path" in e for e in report["errors"])

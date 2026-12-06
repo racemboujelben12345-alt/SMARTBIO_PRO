@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .venv/
+.venv*/
 venv/
 .env
 
@@ -12,6 +13,7 @@ outputs/
 # Local OpenAI/tooling artifact
 oai_identifiers.xml
 
+# Local datasets and generated outputs
 data/raw/*
 data/metadata/*
 data/canonical/*
@@ -26,6 +28,5 @@ models/*
 !data/splits/.gitkeep
 !reports/.gitkeep
 
-# Local Python virtual environments
-.venv/
-.venv*/
+# Local package metadata
+src/smartbio.egg-info/

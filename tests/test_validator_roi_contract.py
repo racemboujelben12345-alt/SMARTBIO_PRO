@@ -54,7 +54,13 @@ def test_approved_conjunctiva_roi_passes_strict_roi_gate():
 
 @pytest.mark.parametrize(
     ("field", "value"),
-    [("roi_x0", 10.5), ("image_width", 100.5), ("image_height", float("inf"))],
+    [
+        ("roi_x0", 10.5),
+        ("roi_x0", True),
+        ("image_width", 100.5),
+        ("image_width", True),
+        ("image_height", float("inf")),
+    ],
 )
 def test_fractional_or_nonfinite_roi_geometry_is_not_truncated(field, value):
     row = _row("conjunctiva")
@@ -65,3 +71,81 @@ def test_fractional_or_nonfinite_roi_geometry_is_not_truncated(field, value):
     )
     assert not result["valid"]
     assert any("must be finite integers" in error for error in result["errors"])
+
+
+def test_nonfinite_or_boolean_roi_coordinates_rejected_without_image_dimensions():
+    for field, value in (("roi_x0", float("inf")), ("roi_x0", True)):
+        row = _row("conjunctiva")
+        del row["image_width"]
+        del row["image_height"]
+        row[field] = value
+        result = validate_canonical(pd.DataFrame([row]))
+        assert not result["valid"]
+
+
+def test_lowercase_biomarker_contract_does_not_silently_normalize():
+    row = _row("conjunctiva")
+    row["biomarker"] = "Hemoglobin"
+    result = validate_canonical(pd.DataFrame([row]))
+    assert not result["valid"]
+    assert any("Unknown biomarkers" in error for error in result["errors"])
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_boolean_target_value_is_rejected(value):
+    row = _row("conjunctiva")
+    row["target_value"] = value
+    result = validate_canonical(pd.DataFrame([row]))
+    assert not result["valid"]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("image_width", True),
+        ("image_width", False),
+        ("image_height", True),
+        ("image_height", False),
+    ],
+)
+def test_boolean_image_dimensions_are_rejected(field, value):
+    row = _row("conjunctiva")
+    row[field] = value
+    result = validate_canonical(
+        pd.DataFrame([row]),
+        require_roi_provenance=True,
+    )
+    assert not result["valid"]
+
+
+def test_duplicate_dataframe_indices_validate_each_roi_row_independently():
+    first = _row("conjunctiva")
+    second = _row("conjunctiva")
+    second["roi_x1"] = 150
+    frame = pd.DataFrame([first, second], index=[7, 7])
+    result = validate_canonical(frame)
+    assert not result["valid"]
+    assert any("Invalid ROI geometry" in error for error in result["errors"])
+
+
+def test_fractional_roi_coordinates_rejected_when_dimensions_are_missing():
+    row = _row("conjunctiva")
+    del row["image_width"]
+    del row["image_height"]
+    row["roi_x0"] = 10.5
+
+    result = validate_canonical(pd.DataFrame([row]))
+
+    assert not result["valid"]
+    assert any("finite integers" in error for error in result["errors"])
+
+
+def test_fractional_image_dimensions_rejected_when_roi_coordinates_are_missing():
+    row = _row("conjunctiva")
+    row["roi_x0"] = None
+    row["image_width"] = 100.5
+
+    result = validate_canonical(pd.DataFrame([row]))
+
+    assert not result["valid"]
+    assert any("finite integers" in error for error in result["errors"])
