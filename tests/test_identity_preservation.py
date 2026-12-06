@@ -158,6 +158,10 @@ def test_cli_split_keeps_distinct_patient_groups(tmp_path, monkeypatch):
         for k in range(2):
             row = _canonical_rows(tmp_path, ids=[pid])[0]
             row["image_id"] = f"{pid}:{k}"
+            # Distinct image content per row: split refuses cross-patient duplicates.
+            image = tmp_path / f"split_{len(rows)}.png"
+            _write_png(image, value=len(rows))
+            row["image_path"] = str(image)
             rows.append(row)
     csv = _write_csv(tmp_path / "c.csv", rows)
     base = tmp_path / "splits" / "s"

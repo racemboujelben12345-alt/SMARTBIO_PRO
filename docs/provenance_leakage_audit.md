@@ -34,3 +34,17 @@ external-validation contract.
 Dataset transformations should preserve identity metadata. If an operation
 removes or changes an identity field, that transformation must be documented
 and the corresponding leakage audit repeated.
+
+## Content-level duplicate guard
+
+Identity checks compare IDs, not pixels. An image file whose exact bytes appear
+under two different patients cannot be kept apart by a patient-level split.
+
+- `split` hashes every image before splitting and refuses when any image is
+  missing/unreadable or when identical content belongs to more than one patient
+  (`cross_patient_duplicate_groups` in `src/smartbio/audit.py`). Duplicates
+  within one patient are allowed: they stay in the same partition.
+- `audit` reports `cross_patient_duplicate_groups` in `FINAL_DATA_AUDIT.json`
+  (any exact duplicate already fails `exact_duplicate_free`).
+- Resolve such images with an explicit, documented exclusion; never by silently
+  dropping or reassigning rows.

@@ -8,7 +8,7 @@ from .schema import IDENTITY_COLUMNS, ColumnMapping, read_canonical_csv
 from .schema_discovery import print_schema_report
 from .canonical import build_canonical
 from .audit import (
-    inventory, exact_duplicate_groups, quality_audit,
+    inventory, exact_duplicate_groups, cross_patient_duplicate_groups, quality_audit,
     missingness, target_summary, audit_gate
 )
 from .splits import patient_split, assert_no_patient_overlap
@@ -202,6 +202,7 @@ def main():
             "patients": int(df["patient_id"].nunique()),
             "biomarkers": sorted(df["biomarker"].dropna().unique().tolist()),
             "checks": checks,
+            "cross_patient_duplicate_groups": int(len(cross_patient_duplicate_groups(inv))),
             "data_integrity_passed": bool(integrity_passed),
             "quantitative_eligibility": quantitative,
             "quantitative_eligibility_passed": bool(quantitative["valid"]),
@@ -228,6 +229,22 @@ def main():
 
     elif args.cmd == "split":
         df = read_canonical_csv(args.metadata)
+        # Content-level leakage guard: identical images assigned to different
+        # patients cannot be kept apart by a patient-level split.
+        inv = inventory(df)
+        unreadable = int((~inv["readable"].astype(bool)).sum())
+        if unreadable:
+            raise SystemExit(
+                f"SPLIT REFUSED: {unreadable} image(s) are missing or unreadable; "
+                "run the audit and resolve them first."
+            )
+        cross = cross_patient_duplicate_groups(inv)
+        if len(cross):
+            raise SystemExit(
+                f"SPLIT REFUSED: {len(cross)} identical image(s) are assigned to more than "
+                "one patient; a patient-level split cannot prevent leakage. Resolve "
+                "them explicitly (documented exclusion) before splitting."
+            )
         base = Path(args.output)
         base.parent.mkdir(parents=True, exist_ok=True)
         for biomarker, part in df.groupby("biomarker"):

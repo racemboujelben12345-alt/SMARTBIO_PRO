@@ -41,6 +41,25 @@ def exact_duplicate_groups(inv):
     counts = x["sha256"].value_counts()
     return x[x["sha256"].isin(counts[counts > 1].index)].sort_values("sha256")
 
+def cross_patient_duplicate_groups(inv):
+    """Exact-content duplicate images whose copies belong to more than one patient.
+
+    Such images make a patient-level split unsafe: the same pixels could land in
+    train for one patient and in test for another.
+    """
+    columns = ["sha256", "n_images", "n_patients"]
+    x = inv[inv["sha256"].notna()]
+    if x.empty:
+        return pd.DataFrame(columns=columns)
+    patients = x["patient_id"].astype("string").str.strip()
+    groups = (
+        x.assign(_patient=patients)
+        .groupby("sha256")
+        .agg(n_images=("_patient", "size"), n_patients=("_patient", "nunique"))
+        .reset_index()
+    )
+    return groups[groups["n_patients"] > 1][columns].reset_index(drop=True)
+
 def quality(path, *, min_brightness=15.0, max_brightness=240.0, min_contrast=5.0, min_blur=20.0, max_saturation_fraction=0.25):
     image = cv2.imread(str(path))
     if image is None:
