@@ -104,7 +104,21 @@ Accordingly, NeoJaundice remains descriptive/development-only until the source t
 - Open a draft PR for review only after the branch is stable.
 - Do not merge without explicit user approval.
 
-## 6. Acceptance criteria
+## 6. Stage 1 implementation update — local output safety
+
+The first implementation increment is now present on the audit branch:
+
+- `src/smartbio/output_policy.py` centralizes output validation for CLI commands.
+- Output targets inside a Git worktree are accepted only when `git check-ignore` confirms that the path is ignored. Paths outside a worktree remain supported.
+- Existing files, directories, and symlinks are rejected to prevent silent overwrite.
+- Multiple outputs (for example, NeoJaundice report + optional canonical CSV, and all split partitions) are validated before the command creates any output.
+- The policy is applied to canonicalization, audit, split, feature extraction, exclusion drafts, NeoJaundice audit, preflights, SEWA ingestion, experimental intake, optical audit, scientific experiment, quality audit, freeze audit, and physics audit.
+- `outputs/local/` is the documented default destination convention; the existing repository ignore rule already covers `outputs/`.
+- `tests/test_output_policy.py` covers paths outside Git, ignored and unignored paths inside Git, no-overwrite behavior, multiple-target validation, missing Git fail-closed behavior, and CLI integration.
+
+**Verification status:** implementation and test cases are committed to the feature branch. GitHub Actions is the authoritative execution check; no local raw dataset was read or modified by these code/documentation changes. The test suite and cross-platform runtime behavior must be confirmed by CI and subsequent local use before this path policy is treated as released.
+
+## 7. Acceptance criteria
 
 This work is complete only when:
 
@@ -119,7 +133,7 @@ This work is complete only when:
 9. CI tests the declared Python support matrix and installation paths.
 10. Tests demonstrate software behavior only; they are not presented as clinical validation.
 
-## 7. Explicit non-goals
+## 8. Explicit non-goals
 
 - No model training or performance benchmark.
 - No invented or inferred target provenance.
