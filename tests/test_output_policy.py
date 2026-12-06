@@ -143,7 +143,7 @@ def test_neojaundice_cli_accepts_ignored_new_outputs_without_creating_them(
 
     from smartbio import cli
 
-    repo = _init_repo(tmp_path / "repo", "outputs/\\n")
+    repo = _init_repo(tmp_path / "repo", "outputs/\n")
     report = repo / "outputs" / "local" / "audit.json"
     canonical = repo / "outputs" / "local" / "canonical.csv"
     monkeypatch.chdir(repo)
