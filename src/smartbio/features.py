@@ -176,6 +176,14 @@ def extract_quality_gated_features(
         raise ValueError("roi_type is required for quality-gated feature extraction.")
     validate_roi_type(biomarker_key, roi_key)
 
+    # A calibration ID is a claim that a calibration was applied. Refuse it
+    # without the gains, so uncalibrated features never carry a calibration ID.
+    if str(calibration_id or "").strip() and channel_gains is None:
+        raise ValueError(
+            "calibration_id was supplied without channel_gains; refusing to label "
+            "uncalibrated features with a calibration ID."
+        )
+
     result = preprocess_roi(
         rgb,
         config=optical_config,
@@ -257,6 +265,25 @@ def _row_text(row, key):
     return text or None
 
 
+CALIBRATION_GAIN_COLUMNS = ("calibration_gain_r", "calibration_gain_g", "calibration_gain_b")
+
+
+def _row_channel_gains(row):
+    """Read per-channel calibration gains from metadata; all three or none."""
+    present = [c for c in CALIBRATION_GAIN_COLUMNS
+               if c in row.index and not pd.isna(row[c]) and str(row[c]).strip()]
+    if not present:
+        return None
+    if len(present) != len(CALIBRATION_GAIN_COLUMNS):
+        raise ValueError(
+            "channel_gains must supply all of " + ", ".join(CALIBRATION_GAIN_COLUMNS) + "."
+        )
+    try:
+        return [float(row[c]) for c in CALIBRATION_GAIN_COLUMNS]
+    except (TypeError, ValueError) as exc:
+        raise ValueError("channel_gains must be numeric.") from exc
+
+
 def extract_dataset(metadata_csv, output_csv, *, require_explicit_roi=True,
                     quality_gated=False):
     df = read_canonical_csv(metadata_csv)
@@ -273,6 +300,7 @@ def extract_dataset(metadata_csv, output_csv, *, require_explicit_roi=True,
                     roi,
                     biomarker=_row_text(row, "biomarker"),
                     roi_type=_row_text(row, "roi_type"),
+                    channel_gains=_row_channel_gains(row),
                     calibration_id=_row_text(row, "calibration_id"),
                 ))
             elif require_explicit_roi:
