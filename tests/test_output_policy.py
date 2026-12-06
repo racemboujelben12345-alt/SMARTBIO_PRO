@@ -99,3 +99,73 @@ def test_git_missing_inside_worktree_fails_closed(tmp_path, monkeypatch):
 
     with pytest.raises(OutputPathError, match="Git is required"):
         validate_output_paths([target], command="audit")
+
+
+def test_neojaundice_cli_rejects_unignored_outputs_before_reading_inputs(
+    tmp_path, monkeypatch
+):
+    import sys
+
+    from smartbio import cli
+
+    repo = _init_repo(tmp_path / "repo")
+    report = repo / "reports" / "audit.json"
+    canonical = repo / "reports" / "canonical.csv"
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "smartbio",
+            "neojaundice-audit",
+            "--csv",
+            "missing-source.csv",
+            "--images",
+            "missing-images",
+            "--output",
+            str(report),
+            "--canonical-output",
+            str(canonical),
+        ],
+    )
+
+    with pytest.raises(SystemExit, match="NEOJAUNDICE AUDIT OUTPUT REFUSED.*not git-ignored"):
+        cli.main()
+
+    assert not report.parent.exists()
+    assert not canonical.parent.exists()
+
+
+def test_neojaundice_cli_accepts_ignored_new_outputs_without_creating_them(
+    tmp_path, monkeypatch
+):
+    import sys
+
+    from smartbio import cli
+
+    repo = _init_repo(tmp_path / "repo", "outputs/\\n")
+    report = repo / "outputs" / "local" / "audit.json"
+    canonical = repo / "outputs" / "local" / "canonical.csv"
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "smartbio",
+            "neojaundice-audit",
+            "--csv",
+            "missing-source.csv",
+            "--images",
+            "missing-images",
+            "--output",
+            str(report),
+            "--canonical-output",
+            str(canonical),
+        ],
+    )
+
+    with pytest.raises(FileNotFoundError):
+        cli.main()
+
+    assert not report.parent.exists()
+    assert not canonical.parent.exists()
