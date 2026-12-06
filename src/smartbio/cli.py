@@ -28,9 +28,25 @@ from .features import roi_from_metadata
 from .roi import validate_roi_type
 from .scientific_experiment import ScientificExperimentConfig, run_scientific_experiment
 from .frozen_protocol import validate_frozen_benchmark_record
+from .exclusions import draft_manifest, prepare_rows
 
 # Manifest CSVs: keep identity columns as exact strings (leading zeros).
 IDENTITY_CSV_DTYPE = {column: "string" for column in IDENTITY_COLUMNS}
+
+
+def _is_unignored_in_git(path) -> bool:
+    """True only when path is inside a git work tree and not git-ignored."""
+    import subprocess
+    target = Path(path).resolve()
+    parent = target.parent
+    while not parent.exists():
+        parent = parent.parent
+    try:
+        result = subprocess.run(["git", "check-ignore", "-q", str(target)],
+                                cwd=parent, capture_output=True)
+    except OSError:
+        return False
+    return result.returncode == 1  # 0 = ignored, 128 = not in a repository
 
 
 def mapping_from_yaml(path):
@@ -59,16 +75,27 @@ def main():
     p = sub.add_parser("audit")
     p.add_argument("--metadata", required=True)
     p.add_argument("--output", required=True)
+    p.add_argument("--exclusions", default=None,
+                   help="Local exclusion manifest (SHA-256 based); validated against the files.")
 
     p = sub.add_parser("split")
     p.add_argument("--metadata", required=True)
     p.add_argument("--output", required=True)
+    p.add_argument("--exclusions", default=None,
+                   help="Local exclusion manifest (SHA-256 based); validated against the files.")
 
     p = sub.add_parser("features")
     p.add_argument("--metadata", required=True)
     p.add_argument("--output", required=True)
     p.add_argument("--quality-gated", action="store_true",
                    help="Route ROIs through the optical quality gate before feature extraction.")
+    p.add_argument("--exclusions", default=None,
+                   help="Local exclusion manifest (SHA-256 based); validated against the files.")
+
+    p = sub.add_parser("exclusions-draft")
+    p.add_argument("--metadata", required=True)
+    p.add_argument("--output", required=True,
+                   help="Local manifest path; must be git-ignored (e.g. data/metadata/exclusions/).")
 
     p = sub.add_parser("neojaundice-audit")
     p.add_argument("--csv", required=True)
@@ -169,6 +196,14 @@ def main():
                 json.dumps(validation, indent=2), encoding="utf-8"
             )
             raise SystemExit("SCHEMA VALIDATION FAILED: " + "; ".join(validation["errors"]))
+        exclusion_summary = {"manifest": "none"}
+        if args.exclusions:
+            try:
+                df, _, exclusion_summary = prepare_rows(
+                    df, args.exclusions, require_readable=False, require_no_conflicts=False
+                )
+            except ValueError as exc:
+                raise SystemExit(f"AUDIT FAILED: {exc}") from exc
         inv = inventory(df)
         dups = exact_duplicate_groups(inv)
         qual = quality_audit(inv)
@@ -203,6 +238,7 @@ def main():
             "biomarkers": sorted(df["biomarker"].dropna().unique().tolist()),
             "checks": checks,
             "cross_patient_duplicate_groups": int(len(cross_patient_duplicate_groups(inv))),
+            "exclusions": exclusion_summary,
             "data_integrity_passed": bool(integrity_passed),
             "quantitative_eligibility": quantitative,
             "quantitative_eligibility_passed": bool(quantitative["valid"]),
@@ -230,21 +266,13 @@ def main():
     elif args.cmd == "split":
         df = read_canonical_csv(args.metadata)
         # Content-level leakage guard: identical images assigned to different
-        # patients cannot be kept apart by a patient-level split.
-        inv = inventory(df)
-        unreadable = int((~inv["readable"].astype(bool)).sum())
-        if unreadable:
-            raise SystemExit(
-                f"SPLIT REFUSED: {unreadable} image(s) are missing or unreadable; "
-                "run the audit and resolve them first."
-            )
-        cross = cross_patient_duplicate_groups(inv)
-        if len(cross):
-            raise SystemExit(
-                f"SPLIT REFUSED: {len(cross)} identical image(s) are assigned to more than "
-                "one patient; a patient-level split cannot prevent leakage. Resolve "
-                "them explicitly (documented exclusion) before splitting."
-            )
+        # patients cannot be kept apart by a patient-level split unless every
+        # copy is excluded through a validated manifest.
+        try:
+            df, _, exclusion_summary = prepare_rows(df, args.exclusions)
+        except ValueError as exc:
+            raise SystemExit(f"SPLIT REFUSED: {exc}") from exc
+        print(json.dumps({"exclusions": exclusion_summary}, indent=2))
         base = Path(args.output)
         base.parent.mkdir(parents=True, exist_ok=True)
         for biomarker, part in df.groupby("biomarker"):
@@ -255,7 +283,38 @@ def main():
             te.to_csv(f"{args.output}_{biomarker}_test.csv", index=False)
 
     elif args.cmd == "features":
-        extract_dataset(args.metadata, args.output, quality_gated=args.quality_gated)
+        df = read_canonical_csv(args.metadata)
+        if args.exclusions and "patient_id" not in df.columns:
+            raise SystemExit("FEATURES REFUSED: patient_id is required to apply an exclusion manifest.")
+        if (args.exclusions or args.quality_gated) and "patient_id" in df.columns:
+            try:
+                df, _, exclusion_summary = prepare_rows(
+                    df, args.exclusions, require_readable=False,
+                    require_no_conflicts=args.quality_gated,
+                )
+            except ValueError as exc:
+                raise SystemExit(f"FEATURES REFUSED: {exc}") from exc
+            print(json.dumps({"exclusions": exclusion_summary}, indent=2))
+        extract_dataset(df, args.output, quality_gated=args.quality_gated)
+
+    elif args.cmd == "exclusions-draft":
+        out = Path(args.output)
+        if _is_unignored_in_git(out):
+            raise SystemExit(
+                "EXCLUSIONS DRAFT REFUSED: the output path is tracked by git; keep the real "
+                "manifest local in a git-ignored folder such as data/metadata/exclusions/."
+            )
+        if out.exists():
+            raise SystemExit("EXCLUSIONS DRAFT REFUSED: output exists; a reviewed manifest is never overwritten.")
+        draft = draft_manifest(read_canonical_csv(args.metadata))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        draft.to_csv(out, index=False)
+        print(json.dumps({
+            "entries": int(len(draft)),
+            "images_covered": int(draft["expected_copies"].sum()),
+            "status": "under_investigation",
+            "note": "Local file only. Review each entry; never commit it.",
+        }, indent=2))
 
     elif args.cmd == "neojaundice-audit":
         from .neojaundice_audit import audit_neojaundice

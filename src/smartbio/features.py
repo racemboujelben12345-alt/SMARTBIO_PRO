@@ -286,7 +286,8 @@ def _row_channel_gains(row):
 
 def extract_dataset(metadata_csv, output_csv, *, require_explicit_roi=True,
                     quality_gated=False):
-    df = read_canonical_csv(metadata_csv)
+    df = (metadata_csv.copy() if isinstance(metadata_csv, pd.DataFrame)
+          else read_canonical_csv(metadata_csv))
     if "image_path" not in df:
         raise ValueError("image_path is required.")
     rows = []

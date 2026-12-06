@@ -33,7 +33,7 @@ def _canonical_rows(tmp_path, ids=IDS, with_images=False):
     for k, pid in enumerate(ids):
         image = tmp_path / f"img_{k}.png"
         if with_images:
-            _write_png(image)
+            _write_png(image, value=100 + k)  # distinct content per patient
         rows.append({
             "patient_id": pid, "image_id": f"0{k}", "acquisition_id": f"00{k}",
             "reference_measurement_id": f"000{k}", "image_path": str(image),
