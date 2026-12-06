@@ -87,7 +87,12 @@ def validate_output_paths(
     seen: set[Path] = set()
 
     for value in paths:
-        target = Path(value).resolve()
+        raw_target = Path(value)
+        if raw_target.is_symlink():
+            raise OutputPathError(
+                f"{prefix}: symbolic-link output targets are not allowed: {raw_target}"
+            )
+        target = raw_target.resolve()
         if target in seen:
             raise OutputPathError(f"{prefix}: duplicate output target: {target}")
         seen.add(target)
@@ -99,7 +104,13 @@ def validate_output_paths(
 
         root = _git_worktree_root(target)
         if root is not None:
-            relative = target.relative_to(root).as_posix()
+            relative_path = target.relative_to(root)
+            relative = relative_path.as_posix()
+            if relative_path.parts[:2] == ("data", "raw"):
+                raise OutputPathError(
+                    f"{prefix}: data/raw is a read-only source-data directory; "
+                    "write generated artifacts under outputs/local/ instead."
+                )
             try:
                 ignored = subprocess.run(
                     ["git", "check-ignore", "-q", "--", relative],
