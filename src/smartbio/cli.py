@@ -4,7 +4,7 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from .schema import ColumnMapping
+from .schema import IDENTITY_COLUMNS, ColumnMapping, read_canonical_csv
 from .schema_discovery import print_schema_report
 from .canonical import build_canonical
 from .audit import (
@@ -28,6 +28,10 @@ from .features import roi_from_metadata
 from .roi import validate_roi_type
 from .scientific_experiment import ScientificExperimentConfig, run_scientific_experiment
 from .frozen_protocol import validate_frozen_benchmark_record
+
+# Manifest CSVs: keep identity columns as exact strings (leading zeros).
+IDENTITY_CSV_DTYPE = {column: "string" for column in IDENTITY_COLUMNS}
+
 
 def mapping_from_yaml(path):
     cfg = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
@@ -144,9 +148,13 @@ def main():
         print_schema_report(pd.read_csv(args.metadata))
 
     elif args.cmd == "canonicalize":
-        raw = pd.read_csv(args.metadata)
+        mapping = mapping_from_yaml(args.mapping)
+        # Read only the mapped source identity columns as strings.
+        id_sources = (mapping.patient_id, mapping.image_id,
+                      mapping.acquisition_id, mapping.reference_measurement_id)
+        raw = pd.read_csv(args.metadata, dtype={c: "string" for c in id_sources if c})
         result = build_canonical(
-            raw, mapping_from_yaml(args.mapping),
+            raw, mapping,
             args.dataset, args.biomarker, args.unit
         )
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
@@ -154,7 +162,7 @@ def main():
 
     elif args.cmd == "audit":
         out = Path(args.output); out.mkdir(parents=True, exist_ok=True)
-        df = pd.read_csv(args.metadata)
+        df = read_canonical_csv(args.metadata)
         validation = validate_canonical(df)
         if not validation["valid"]:
             (out / "schema_validation.json").write_text(
@@ -219,7 +227,7 @@ def main():
             )
 
     elif args.cmd == "split":
-        df = pd.read_csv(args.metadata)
+        df = read_canonical_csv(args.metadata)
         base = Path(args.output)
         base.parent.mkdir(parents=True, exist_ok=True)
         for biomarker, part in df.groupby("biomarker"):
@@ -248,7 +256,7 @@ def main():
             raise SystemExit("SEWA PREFLIGHT NOT READY: downstream quantitative gates remain closed.")
 
     elif args.cmd == "fingertip-preflight":
-        report = preflight_fingertip(load_metadata_table(args.manifest))
+        report = preflight_fingertip(load_metadata_table(args.manifest, csv_dtype=IDENTITY_CSV_DTYPE))
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_text(json.dumps(report.to_dict(), indent=2), encoding="utf-8")
         print(json.dumps(report.to_dict(), indent=2))
@@ -256,7 +264,7 @@ def main():
             raise SystemExit("FINGERTIP PREFLIGHT NOT READY: downstream quantitative gates remain closed.")
 
     elif args.cmd == "fingertip-video-validate":
-        manifest = load_metadata_table(args.manifest)
+        manifest = load_metadata_table(args.manifest, csv_dtype=IDENTITY_CSV_DTYPE)
         report = validate_fingertip_videos(manifest, video_root=args.video_root)
         out = Path(args.output)
         out.mkdir(parents=True, exist_ok=True)
@@ -292,7 +300,7 @@ def main():
         }, indent=2))
 
     elif args.cmd == "experimental-intake":
-        manifest = load_metadata_table(args.manifest)
+        manifest = load_metadata_table(args.manifest, csv_dtype=IDENTITY_CSV_DTYPE)
         report = audit_experimental_intake(
             manifest,
             data_root=args.data_root,
@@ -314,7 +322,7 @@ def main():
             raise SystemExit("EXPERIMENTAL INTAKE FAILED: quantitative analysis remains closed.")
 
     elif args.cmd == "optical-audit":
-        df = pd.read_csv(args.metadata)
+        df = read_canonical_csv(args.metadata)
         required = {"image_path", "biomarker", "roi_type", "roi_x0", "roi_y0", "roi_x1", "roi_y1"}
         missing = required - set(df.columns)
         if missing:
@@ -392,9 +400,9 @@ def main():
         )
         try:
             report = run_scientific_experiment(
-                pd.read_csv(args.train),
-                pd.read_csv(args.calibration),
-                pd.read_csv(args.test),
+                read_canonical_csv(args.train),
+                read_canonical_csv(args.calibration),
+                read_canonical_csv(args.test),
                 config=config,
                 n_bootstrap=args.bootstrap,
                 n_permutations=args.permutations,
@@ -497,7 +505,7 @@ def main():
             raise SystemExit("FREEZE AUDIT FAILED: frozen benchmark execution remains closed.")
 
     elif args.cmd == "physics-audit":
-        df = pd.read_csv(args.metadata)
+        df = read_canonical_csv(args.metadata)
         records = []
         for _, row in df.iterrows():
             r = row.to_dict()

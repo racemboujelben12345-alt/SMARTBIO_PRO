@@ -10,6 +10,7 @@ import pandas as pd
 from .biophysics import chromaticity, relative_optical_density, srgb_to_linear
 from .optical_pipeline import OpticalPreprocessConfig, preprocess_roi
 from .roi import roi_box_from_values, validate_roi_type
+from .schema import read_canonical_csv
 
 
 @dataclass(frozen=True)
@@ -258,7 +259,7 @@ def _row_text(row, key):
 
 def extract_dataset(metadata_csv, output_csv, *, require_explicit_roi=True,
                     quality_gated=False):
-    df = pd.read_csv(metadata_csv)
+    df = read_canonical_csv(metadata_csv)
     if "image_path" not in df:
         raise ValueError("image_path is required.")
     rows = []
