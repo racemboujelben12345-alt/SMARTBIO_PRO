@@ -66,6 +66,12 @@ def main():
     p.add_argument("--quality-gated", action="store_true",
                    help="Route ROIs through the optical quality gate before feature extraction.")
 
+    p = sub.add_parser("neojaundice-audit")
+    p.add_argument("--csv", required=True)
+    p.add_argument("--images", required=True)
+    p.add_argument("--output", required=True, help="Aggregate JSON report (no patient rows).")
+    p.add_argument("--canonical-output", default=None, help="Optional local canonical CSV (never commit).")
+
     p = sub.add_parser("physics-audit")
     p.add_argument("--metadata", required=True)
     p.add_argument("--output", required=True)
@@ -225,6 +231,13 @@ def main():
 
     elif args.cmd == "features":
         extract_dataset(args.metadata, args.output, quality_gated=args.quality_gated)
+
+    elif args.cmd == "neojaundice-audit":
+        from .neojaundice_audit import audit_neojaundice
+        report = audit_neojaundice(args.csv, args.images, canonical_output=args.canonical_output)
+        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.output).write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(json.dumps(report, indent=2))
 
     elif args.cmd == "sewa-preflight":
         report = preflight_sewa(load_metadata_table(args.metadata))
