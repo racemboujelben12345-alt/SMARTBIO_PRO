@@ -24,3 +24,5 @@ models/*
 !data/processed/.gitkeep
 !data/splits/.gitkeep
 !reports/.gitkeep
+
+src/smartbio.egg-info/
