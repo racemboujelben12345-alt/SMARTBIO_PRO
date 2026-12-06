@@ -7,12 +7,20 @@ biomarker model.
 from __future__ import annotations
 
 import hashlib
+import math
 from pathlib import Path
-from typing import Iterable
 
+import numpy as np
 import pandas as pd
 
-from .roi import ROIBox, validate_roi_geometry, validate_roi_type
+from .acquisition import acquisition_gate
+from .roi import (
+    image_dimensions_from_values,
+    roi_box_from_values,
+    validate_roi_geometry,
+    validate_roi_type,
+)
+from .target_provenance import validate_target_provenance
 
 REQUIRED_COLUMNS = {
     "patient_id", "image_id", "image_path", "source_dataset", "biomarker",
@@ -43,7 +51,8 @@ def _missing(value: object) -> bool:
     if isinstance(value, str) and not value.strip():
         return True
     try:
-        return bool(pd.isna(value))
+        missing = pd.isna(value)
+        return isinstance(missing, (bool, np.bool_)) and bool(missing)
     except (TypeError, ValueError):
         return False
 
@@ -78,60 +87,61 @@ def audit_experimental_intake(
 
     for idx, row in frame.iterrows():
         prefix = f"row {idx}"
+        row_dict = row.to_dict()
 
         for field in (
-            "patient_id", "image_id", "source_dataset", "biomarker",
-            "target_unit", "target_source", "reference_method",
-            "reference_measurement_id", "reference_type", "roi_type",
-            "device_model", "illumination", "acquisition_id",
+            "patient_id", "image_id", "image_path",
+            "source_dataset", "roi_type", "acquisition_id",
         ):
             if _missing(row[field]):
                 errors.append(f"{prefix}: missing required field {field}")
 
-        if expected_biomarker and str(row["biomarker"]).strip().lower() != expected_biomarker.lower():
-            errors.append(f"{prefix}: biomarker mismatch")
-        if expected_unit and str(row["target_unit"]).strip() != expected_unit:
-            errors.append(f"{prefix}: target unit mismatch")
+        provenance = validate_target_provenance(
+            row_dict,
+            expected_biomarker=expected_biomarker,
+            expected_unit=expected_unit,
+        )
+        if not provenance["valid"]:
+            errors.extend(f"{prefix}: {err}" for err in provenance["errors"])
 
-        try:
-            target = float(row["target_value"])
-            if not pd.notna(target):
-                raise ValueError
-        except (TypeError, ValueError):
-            errors.append(f"{prefix}: target_value is not numeric")
+        raw_target = row["target_value"]
+        if isinstance(raw_target, (bool, np.bool_)) or _missing(raw_target):
+            errors.append(f"{prefix}: target_value must be finite and non-negative")
+        else:
+            try:
+                target = float(raw_target)
+                if not math.isfinite(target) or target < 0:
+                    raise ValueError
+            except (TypeError, ValueError, OverflowError):
+                errors.append(f"{prefix}: target_value must be finite and non-negative")
 
-        for field in ("exposure_us", "iso", "working_distance_mm", "incidence_angle_deg"):
-            if _missing(row[field]):
-                errors.append(f"{prefix}: missing quantitative field {field}")
-            else:
-                try:
-                    value = float(row[field])
-                    if not pd.notna(value) or value < 0:
-                        raise ValueError
-                except (TypeError, ValueError):
-                    errors.append(f"{prefix}: invalid numeric field {field}")
-
-        if _missing(row["white_balance_mode"]):
-            errors.append(f"{prefix}: white_balance_mode is missing")
-        elif str(row["white_balance_mode"]).strip().lower() in {"auto", "awb", "automatic"}:
+        acq = acquisition_gate(row_dict, quantitative=True)
+        if not acq["valid"]:
+            errors.extend(f"{prefix}: {err}" for err in acq["errors"])
+        if (
+            not _missing(row["white_balance_mode"])
+            and str(row["white_balance_mode"]).strip().lower() == "automatic"
+        ):
             errors.append(f"{prefix}: automatic white balance is not allowed")
-
-        if str(row["illumination"]).strip().lower() not in {"flash", "ambient", "controlled_led", "reference"}:
-            errors.append(f"{prefix}: unsupported illumination")
 
         # ROI provenance is quantitative metadata, not an optional annotation.
         # Validate target-specific ROI type and explicit geometry against the
         # declared image dimensions; never infer or repair missing coordinates.
+        if not _missing(row["biomarker"]) and not _missing(row["roi_type"]):
+            try:
+                validate_roi_type(
+                    str(row["biomarker"]).strip().lower(),
+                    str(row["roi_type"]).strip().lower(),
+                )
+            except ValueError as exc:
+                errors.append(f"{prefix}: invalid ROI type: {exc}")
         try:
-            validate_roi_type(str(row["biomarker"]).strip().lower(), str(row["roi_type"]).strip().lower())
-        except ValueError as exc:
-            errors.append(f"{prefix}: invalid ROI type: {exc}")
-        try:
-            width = int(row["image_width"])
-            height = int(row["image_height"])
-            box = ROIBox(
-                int(row["roi_x0"]), int(row["roi_y0"]),
-                int(row["roi_x1"]), int(row["roi_y1"]),
+            width, height = image_dimensions_from_values(
+                row["image_width"], row["image_height"]
+            )
+            box = roi_box_from_values(
+                row["roi_x0"], row["roi_y0"],
+                row["roi_x1"], row["roi_y1"],
             )
             validate_roi_geometry(box, image_width=width, image_height=height)
         except (TypeError, ValueError, OverflowError) as exc:

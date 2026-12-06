@@ -24,10 +24,31 @@ from .fingertip_preflight import preflight_fingertip
 from .fingertip_video_validation import validate_fingertip_videos
 from .experimental_intake import audit_experimental_intake
 from .optical_pipeline import OpticalPreprocessConfig, preprocess_roi
-from .features import roi_from_metadata
-from .roi import validate_roi_type
+from .roi import (
+    crop as crop_roi,
+    roi_box_from_values,
+    validate_roi_geometry,
+    validate_roi_type,
+)
 from .scientific_experiment import ScientificExperimentConfig, run_scientific_experiment
 from .frozen_protocol import validate_frozen_benchmark_record
+
+_IDENTITY_CSV_COLUMNS = (
+    "patient_id",
+    "image_id",
+    "acquisition_id",
+    "reference_measurement_id",
+)
+
+
+def _read_csv_with_string_identities(
+    path,
+    *,
+    identity_columns: tuple[str, ...] = _IDENTITY_CSV_COLUMNS,
+) -> pd.DataFrame:
+    """Read CSV metadata while preserving exact textual identifiers."""
+    dtype = {col: "string" for col in identity_columns if col}
+    return pd.read_csv(path, dtype=dtype)
 
 def mapping_from_yaml(path):
     cfg = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
@@ -133,20 +154,32 @@ def main():
     args = parser.parse_args()
 
     if args.cmd == "discover":
-        print_schema_report(pd.read_csv(args.metadata))
+        print_schema_report(_read_csv_with_string_identities(args.metadata))
 
     elif args.cmd == "canonicalize":
-        raw = pd.read_csv(args.metadata)
+        mapping = mapping_from_yaml(args.mapping)
+        identity_cols = tuple(
+            col
+            for col in (
+                mapping.patient_id,
+                mapping.image_id,
+                mapping.acquisition_id,
+                mapping.reference_measurement_id,
+            )
+            if col
+        )
+        raw = _read_csv_with_string_identities(
+            args.metadata, identity_columns=identity_cols
+        )
         result = build_canonical(
-            raw, mapping_from_yaml(args.mapping),
-            args.dataset, args.biomarker, args.unit
+            raw, mapping, args.dataset, args.biomarker, args.unit
         )
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         result.to_csv(args.output, index=False)
 
     elif args.cmd == "audit":
         out = Path(args.output); out.mkdir(parents=True, exist_ok=True)
-        df = pd.read_csv(args.metadata)
+        df = _read_csv_with_string_identities(args.metadata)
         validation = validate_canonical(df)
         if not validation["valid"]:
             (out / "schema_validation.json").write_text(
@@ -211,7 +244,7 @@ def main():
             )
 
     elif args.cmd == "split":
-        df = pd.read_csv(args.metadata)
+        df = _read_csv_with_string_identities(args.metadata)
         base = Path(args.output)
         base.parent.mkdir(parents=True, exist_ok=True)
         for biomarker, part in df.groupby("biomarker"):
@@ -299,7 +332,7 @@ def main():
             raise SystemExit("EXPERIMENTAL INTAKE FAILED: quantitative analysis remains closed.")
 
     elif args.cmd == "optical-audit":
-        df = pd.read_csv(args.metadata)
+        df = _read_csv_with_string_identities(args.metadata)
         required = {"image_path", "biomarker", "roi_type", "roi_x0", "roi_y0", "roi_x1", "roi_y1"}
         missing = required - set(df.columns)
         if missing:
@@ -324,7 +357,12 @@ def main():
                     path = data_root / path
                 from .features import load_rgb
                 image = load_rgb(path)
-                roi = roi_from_metadata(image, row)
+                height, width = image.shape[:2]
+                box = roi_box_from_values(
+                    row["roi_x0"], row["roi_y0"], row["roi_x1"], row["roi_y1"]
+                )
+                validate_roi_geometry(box, image_width=width, image_height=height)
+                roi = crop_roi(image, box)
                 result = preprocess_roi(
                     roi,
                     config=OpticalPreprocessConfig(
@@ -377,9 +415,9 @@ def main():
         )
         try:
             report = run_scientific_experiment(
-                pd.read_csv(args.train),
-                pd.read_csv(args.calibration),
-                pd.read_csv(args.test),
+                _read_csv_with_string_identities(args.train),
+                _read_csv_with_string_identities(args.calibration),
+                _read_csv_with_string_identities(args.test),
                 config=config,
                 n_bootstrap=args.bootstrap,
                 n_permutations=args.permutations,
@@ -482,7 +520,7 @@ def main():
             raise SystemExit("FREEZE AUDIT FAILED: frozen benchmark execution remains closed.")
 
     elif args.cmd == "physics-audit":
-        df = pd.read_csv(args.metadata)
+        df = _read_csv_with_string_identities(args.metadata)
         records = []
         for _, row in df.iterrows():
             r = row.to_dict()

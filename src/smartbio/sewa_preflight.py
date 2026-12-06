@@ -4,9 +4,28 @@ from __future__ import annotations
 from dataclasses import dataclass, asdict
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
-from .dataset_adapters import SEWA_CAMERA_COLUMNS, SEWA_MODALITIES
+from .dataset_adapters import (
+    SEWA_CAMERA_COLUMNS,
+    SEWA_MODALITIES,
+    SEWA_SOURCE_MODALITIES,
+)
+
+_PATIENT_COLUMNS = ("participant_uuid", "patient_uuid", "Patient UUID")
+_LAB_HB_COLUMNS = (
+    "cbc_hgb_gdl",
+    "cbc_hgb_g_dl",
+    "haemoglobin_gdl",
+    "hemoglobin_gdl",
+    "haemoglobin_g_dl",
+)
+_SURVEY_HB_COLUMNS = (
+    "survey_haemoglobin",
+    "survey_hemoglobin",
+    "survey_hgb_gdl",
+)
 
 
 @dataclass(frozen=True)
@@ -37,6 +56,33 @@ REQUIRED_QUANTITATIVE_FIELDS = (
 )
 
 
+def _nonblank_mask(values: pd.Series) -> pd.Series:
+    """Return True only for values that are neither missing nor blank."""
+    return (
+        values.notna()
+        & values.astype("string").str.strip().ne("").fillna(False)
+    )
+
+
+def _finite_numeric_mask(frame: pd.DataFrame, columns: tuple[str, ...]) -> pd.Series:
+    """Identify finite numeric targets while explicitly rejecting booleans."""
+    mask = pd.Series(False, index=frame.index, dtype=bool)
+    for column in columns:
+        if column not in frame.columns:
+            continue
+
+        raw = frame[column]
+        boolean_values = raw.map(
+            lambda value: isinstance(value, (bool, np.bool_))
+        )
+        vals = pd.to_numeric(raw, errors="coerce")
+        finite = np.isfinite(vals.to_numpy(dtype=float, na_value=np.nan))
+        valid = pd.Series(finite, index=frame.index, dtype=bool) & ~boolean_values
+        mask |= valid
+
+    return mask
+
+
 def preflight_sewa(frame: pd.DataFrame) -> SewaPreflightReport:
     errors: list[str] = []
     if frame.empty:
@@ -45,33 +91,46 @@ def preflight_sewa(frame: pd.DataFrame) -> SewaPreflightReport:
             REQUIRED_QUANTITATIVE_FIELDS, False,
             ("SEWA export is empty.",),
         )
-    if "patient_uuid" not in frame.columns:
-        errors.append("Missing patient_uuid.")
+    patient_column = next((c for c in _PATIENT_COLUMNS if c in frame.columns), None)
+    if patient_column is None:
+        errors.append("Missing participant_uuid / patient_uuid.")
         return SewaPreflightReport(
             len(frame), 0, (), tuple(SEWA_MODALITIES), 0, 0, {},
             REQUIRED_QUANTITATIVE_FIELDS, False, tuple(errors),
         )
 
-    patients = frame["patient_uuid"].astype("string").str.strip()
-    present = tuple(m for m, col in SEWA_MODALITIES.items()
-                    if col in frame.columns and frame[col].notna().any())
+    patients = frame[patient_column].astype("string").str.strip()
+    valid_patients = _nonblank_mask(frame[patient_column])
+    if not valid_patients.all():
+        missing_count = int((~valid_patients).sum())
+        errors.append(
+            f"Missing or blank patient identity in {missing_count} row(s)."
+        )
+
+    present = tuple(
+        modality
+        for modality, column in SEWA_MODALITIES.items()
+        if column in frame.columns and _nonblank_mask(frame[column]).any()
+    )
     missing = tuple(m for m in SEWA_MODALITIES if m not in present)
 
-    cbc = (
-        pd.to_numeric(frame["cbc_hgb_g_dl"], errors="coerce")
-        if "cbc_hgb_g_dl" in frame.columns
-        else pd.Series([float("nan")] * len(frame), index=frame.index)
-    )
-    survey = (
-        pd.to_numeric(frame["survey_haemoglobin"], errors="coerce")
-        if "survey_haemoglobin" in frame.columns
-        else pd.Series([float("nan")] * len(frame), index=frame.index)
-    )
+    lab_mask = _finite_numeric_mask(frame, _LAB_HB_COLUMNS)
+    survey_mask = _finite_numeric_mask(frame, _SURVEY_HB_COLUMNS)
 
     camera_counts = {}
     for modality, column in SEWA_CAMERA_COLUMNS.items():
+        flat_prefix = f"cam_{SEWA_SOURCE_MODALITIES[modality]}_"
+        candidate_cols = [
+            col for col in frame.columns
+            if col == column or col.startswith(flat_prefix)
+        ]
         camera_counts[modality] = int(
-            frame[column].notna().sum() if column in frame.columns else 0
+            pd.DataFrame({
+                column_name: _nonblank_mask(frame[column_name])
+                for column_name in candidate_cols
+            }).any(axis=1).sum()
+            if candidate_cols
+            else 0
         )
 
     # These are deliberately reported as missing rather than synthesized.
@@ -81,16 +140,16 @@ def preflight_sewa(frame: pd.DataFrame) -> SewaPreflightReport:
         "after canonicalization; preflight does not infer them."
     )
 
-    if not cbc.notna().any() and not survey.notna().any():
+    if not lab_mask.any() and not survey_mask.any():
         errors.append("No usable Hb target field found.")
 
     return SewaPreflightReport(
         rows=len(frame),
-        patients=int(patients.nunique()),
+        patients=int(patients[valid_patients].nunique(dropna=True)),
         modalities_present=present,
         modalities_missing=missing,
-        target_cbc_available=int(cbc.notna().sum()),
-        target_survey_only=int((~cbc.notna() & survey.notna()).sum()),
+        target_cbc_available=int(lab_mask.sum()),
+        target_survey_only=int((~lab_mask & survey_mask).sum()),
         camera_metadata_available=camera_counts,
         missing_quantitative_fields=tuple(missing_fields),
         passed=False,

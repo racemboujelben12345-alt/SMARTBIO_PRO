@@ -16,8 +16,15 @@ def validate_canonical(df, *, require_target_provenance=False, require_roi_prove
     for c in ["patient_id","image_id","image_path","source_dataset","biomarker","target_unit"]:
         if df[c].isna().any(): errors.append(f"Missing values in {c}.")
         if df[c].astype(str).str.strip().eq("").any(): errors.append(f"Empty values in {c}.")
-    target = pd.to_numeric(df["target_value"],errors="coerce")
-    if target.isna().any(): errors.append("Missing/non-numeric target_value.")
+    boolean_targets = df["target_value"].map(
+        lambda value: isinstance(value, (bool, np.bool_))
+    )
+    if boolean_targets.any():
+        errors.append("Boolean target_value is not allowed.")
+
+    target = pd.to_numeric(df["target_value"], errors="coerce")
+    if target.isna().any():
+        errors.append("Missing/non-numeric target_value.")
     if target.notna().any() and not np.isfinite(target.dropna().to_numpy(dtype=float)).all():
         errors.append("Non-finite target_value.")
     if not target.empty and (target < 0).any(): errors.append("Negative target_value.")
@@ -53,37 +60,57 @@ def validate_canonical(df, *, require_target_provenance=False, require_roi_prove
         if roi_values.isna().any(axis=1).any():
             warnings.append("Some records have incomplete ROI coordinates; feature extraction will fail closed for those records.")
         for c in roi_cols:
-            if (roi_values[c].dropna()<0).any(): errors.append(f"Negative ROI coordinate in {c}.")
+            if any(isinstance(v, (bool, np.bool_)) for v in df[c]):
+                errors.append(f"Boolean ROI coordinate not allowed in {c}.")
+            non_null = roi_values[c].dropna()
+            if not non_null.empty and not np.isfinite(non_null.to_numpy(dtype=float)).all():
+                errors.append(f"Non-finite ROI coordinate in {c}.")
+            if not non_null.empty and not np.equal(
+                non_null.to_numpy(dtype=float),
+                np.floor(non_null.to_numpy(dtype=float)),
+            ).all():
+                errors.append(f"ROI coordinates and image dimensions must be finite integers in {c}.")
+            if (non_null < 0).any():
+                errors.append(f"Negative ROI coordinate in {c}.")
         if all(c in df.columns for c in dimension_cols):
             dims=df[dimension_cols].apply(pd.to_numeric,errors="coerce")
+            for c in dimension_cols:
+                if any(isinstance(v, (bool, np.bool_)) for v in df[c]):
+                    errors.append(f"Boolean image dimension not allowed in {c}.")
+                non_null = dims[c].dropna()
+                if not non_null.empty:
+                    values = non_null.to_numpy(dtype=float)
+                    if not np.isfinite(values).all() or not np.equal(values, np.floor(values)).all():
+                        errors.append(f"ROI coordinates and image dimensions must be finite integers in {c}.")
+                    if (non_null <= 0).any():
+                        errors.append(f"Image dimensions must be positive in {c}.")
             if dims.isna().any(axis=1).any():
                 warnings.append("Some records lack image dimensions required for ROI geometry validation.")
-            from .roi import ROIBox, validate_roi_geometry
-            for idx, row in df.iterrows():
-                vals=roi_values.loc[idx]
-                size=dims.loc[idx]
+            from .roi import (
+                image_dimensions_from_values,
+                roi_box_from_values,
+                validate_roi_geometry,
+            )
+            for position in range(len(df)):
+                row = df.iloc[position]
+                idx = df.index[position]
+                vals = roi_values.iloc[position]
+                size = dims.iloc[position]
                 if vals.isna().any() or size.isna().any():
                     continue
 
-                geometry_values = [vals[c] for c in roi_cols] + [
-                    size["image_width"], size["image_height"]
-                ]
                 try:
-                    finite_integer_geometry = all(
-                        np.isfinite(float(value)) and float(value).is_integer()
-                        for value in geometry_values
+                    box = roi_box_from_values(*(row[c] for c in roi_cols))
+                    width, height = image_dimensions_from_values(
+                        row["image_width"], row["image_height"]
                     )
-                except (TypeError, ValueError, OverflowError):
-                    finite_integer_geometry = False
-                if not finite_integer_geometry:
+                except (TypeError, ValueError, OverflowError) as exc:
                     errors.append(
-                        f"ROI coordinates and image dimensions must be finite integers at row {idx}."
+                        f"ROI coordinates and image dimensions must be finite integers at row {idx}: {exc}"
                     )
                     continue
 
                 try:
-                    box=ROIBox(*(int(vals[c]) for c in roi_cols))
-                    width,height=int(size["image_width"]),int(size["image_height"])
                     validate_roi_geometry(box,image_width=width,image_height=height)
                 except (TypeError,ValueError,OverflowError) as exc:
                     errors.append(f"Invalid ROI geometry at row {idx}: {exc}")

@@ -7,9 +7,11 @@ explicit and therefore fails closed at the quantitative gate.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any, Mapping
 
+import numpy as np
 import pandas as pd
 
 from .schema import CANONICAL_COLUMNS
@@ -94,11 +96,13 @@ def _sewa_camera_value(
 
 
 def _numeric(value: Any) -> float | None:
+    if isinstance(value, (bool, np.bool_)):
+        return None
     try:
         out = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
-    return out if pd.notna(out) else None
+    return out if math.isfinite(out) else None
 
 
 def _illumination_from_flash_mode(value: Any) -> str | None:

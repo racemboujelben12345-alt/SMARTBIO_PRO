@@ -1,4 +1,5 @@
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -222,3 +223,51 @@ def test_neojaundice_adapter_maps_images_and_bilirubin(tmp_path):
     assert out["target_value"].eq(12.2).all()
     assert "Treatment" not in out.columns
     assert out["reference_type"].isna().all()
+
+
+@pytest.mark.parametrize(
+    "bad_value",
+    [
+        float("inf"),
+        -float("inf"),
+        np.bool_(True),
+    ],
+)
+def test_adapters_reject_or_drop_nonfinite_numeric_values(tmp_path, bad_value):
+    sewa_out = adapt_sewa_metadata(pd.DataFrame([{
+        "participant_uuid": "p1",
+        "haemoglobin_gdl": bad_value,
+        "image_conjunctiva": "p1/conj.jpg",
+    }]))
+    assert sewa_out.empty
+
+    sewa_cam = adapt_sewa_metadata(pd.DataFrame([{
+        "participant_uuid": "p1",
+        "haemoglobin_gdl": 11.0,
+        "image_conjunctiva": "p1/conj.jpg",
+        "cam_Anemia_Conjunctiva_exposure_ns": bad_value,
+        "cam_Anemia_Conjunctiva_iso": bad_value,
+    }]))
+    assert pd.isna(sewa_cam.loc[0, "exposure_us"])
+    assert pd.isna(sewa_cam.loc[0, "iso"])
+
+    with pytest.raises(ValueError, match="incomplete provenance"):
+        build_fingertip_manifest(pd.DataFrame([{
+            "patient_id": "P01",
+            "video_path": "clip.mp4",
+            "hemoglobin_gdl": bad_value,
+            "reference_measurement_id": "R01",
+        }]))
+
+    images_dir = tmp_path / "images"
+    images_dir.mkdir()
+    (images_dir / "0001-1.jpg").touch()
+    with pytest.raises(ValueError, match="Invalid bilirubin value"):
+        adapt_neojaundice(
+            pd.DataFrame([{
+                "patient_id": "0001",
+                "image_idx": "0001-1.jpg",
+                "blood(mg/dL)": bad_value,
+            }]),
+            images_dir=images_dir,
+        )
