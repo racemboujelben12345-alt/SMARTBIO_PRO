@@ -355,7 +355,22 @@ def main():
 
     elif args.cmd == "exclusions-draft":
         out = Path(args.output)
-        _guard_output_paths("EXCLUSIONS DRAFT", out)
+        try:
+            _guard_output_paths("EXCLUSIONS DRAFT", out)
+        except SystemExit as exc:
+            message = str(exc)
+            if "output already exists" in message:
+                raise SystemExit(
+                    "EXCLUSIONS DRAFT REFUSED: output exists; a reviewed manifest "
+                    "is never overwritten."
+                ) from exc
+            if "not git-ignored" in message:
+                raise SystemExit(
+                    "EXCLUSIONS DRAFT REFUSED: the output path is tracked by git or "
+                    "is not git-ignored; keep the real manifest local in a "
+                    "git-ignored folder such as data/metadata/exclusions/."
+                ) from exc
+            raise
         draft = draft_manifest(read_canonical_csv(args.metadata))
         out.parent.mkdir(parents=True, exist_ok=True)
         draft.to_csv(out, index=False)
