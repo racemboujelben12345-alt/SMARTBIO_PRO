@@ -169,3 +169,14 @@ def test_neojaundice_cli_accepts_ignored_new_outputs_without_creating_them(
 
     assert not report.parent.exists()
     assert not canonical.parent.exists()
+
+
+
+def test_raw_source_data_directory_is_never_an_output_target(tmp_path):
+    repo = _init_repo(tmp_path / "repo", "data/raw/*\n")
+    target = repo / "data" / "raw" / "generated-report.json"
+
+    with pytest.raises(OutputPathError, match="data/raw is a read-only source-data directory"):
+        validate_output_paths([target], command="audit")
+
+    assert not target.parent.exists()
