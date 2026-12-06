@@ -140,7 +140,8 @@ def test_extract_dataset_quality_gated_records_pass_and_fail(tmp_path):
     _write(bad, clipped)
     meta = pd.DataFrame([
         {"image_path": str(good), "biomarker": "bilirubin", "roi_type": "sternum",
-         "roi_x0": 0, "roi_y0": 0, "roi_x1": 40, "roi_y1": 40, "calibration_id": "cal-7"},
+         "roi_x0": 0, "roi_y0": 0, "roi_x1": 40, "roi_y1": 40, "calibration_id": "cal-7",
+         "calibration_gain_r": 1.0, "calibration_gain_g": 1.0, "calibration_gain_b": 1.0},
         {"image_path": str(bad), "biomarker": "bilirubin", "roi_type": "sternum",
          "roi_x0": 0, "roi_y0": 0, "roi_x1": 40, "roi_y1": 40, "calibration_id": None},
         {"image_path": str(good), "biomarker": "bilirubin", "roi_type": None,
@@ -154,6 +155,8 @@ def test_extract_dataset_quality_gated_records_pass_and_fail(tmp_path):
     assert out.loc[0, "quality_status"] == "PASS"
     assert pd.isna(out.loc[0, "feature_error"])
     assert np.isfinite(out.loc[0, "linear_r_mean"])
+    assert out.loc[0, "calibration_id"] == "cal-7"
+    assert out.loc[0, "calibration_status"] == "calibrated"
 
     for idx in (1, 2):
         assert out.loc[idx, "quality_status"] == "FAIL"
@@ -161,3 +164,66 @@ def test_extract_dataset_quality_gated_records_pass_and_fail(tmp_path):
         assert pd.isna(out.loc[idx, "linear_r_mean"])
     assert "quality control" in out.loc[1, "feature_error"]
     assert "roi_type" in out.loc[2, "feature_error"]
+
+
+# --- Calibration traceability: a calibration ID is never recorded without gains ---
+
+def test_calibration_id_without_gains_rejected():
+    with pytest.raises(ValueError, match="without channel_gains"):
+        gated(rgb(), calibration_id="cal-v1")
+
+
+def _calibration_meta(tmp_path, **overrides):
+    image = tmp_path / "roi.png"
+    _write(image, rgb(120, (40, 40, 3)))
+    row = {"image_path": str(image), "biomarker": "bilirubin", "roi_type": "sternum",
+           "roi_x0": 0, "roi_y0": 0, "roi_x1": 40, "roi_y1": 40,
+           "calibration_id": None, "calibration_gain_r": None,
+           "calibration_gain_g": None, "calibration_gain_b": None}
+    row.update(overrides)
+    csv = tmp_path / "meta.csv"
+    pd.DataFrame([row]).to_csv(csv, index=False)
+    return extract_dataset(csv, tmp_path / "features.csv", quality_gated=True).iloc[0]
+
+
+def test_extract_dataset_applies_metadata_gains(tmp_path):
+    out = _calibration_meta(tmp_path, calibration_id="cal-v2", calibration_gain_r=2.0,
+                            calibration_gain_g=1.0, calibration_gain_b=1.0)
+    assert out["quality_status"] == "PASS"
+    assert out["calibration_id"] == "cal-v2"
+    assert out["calibration_status"] == "calibrated"
+    assert out["r_over_g"] == pytest.approx(2.0)
+
+
+def test_extract_dataset_uncalibrated_row_carries_no_calibration_id(tmp_path):
+    out = _calibration_meta(tmp_path)
+    assert out["quality_status"] == "PASS"
+    assert out["calibration_status"] == "uncalibrated"
+    assert pd.isna(out["calibration_id"])
+
+
+def test_extract_dataset_calibration_id_without_gains_fails_closed(tmp_path):
+    out = _calibration_meta(tmp_path, calibration_id="cal-v2")
+    assert out["quality_status"] == "FAIL"
+    assert "without channel_gains" in out["feature_error"]
+    assert "linear_r_mean" not in out.index or pd.isna(out["linear_r_mean"])
+
+
+def test_extract_dataset_gains_without_calibration_id_fails_closed(tmp_path):
+    out = _calibration_meta(tmp_path, calibration_gain_r=1.0, calibration_gain_g=1.0,
+                            calibration_gain_b=1.0)
+    assert out["quality_status"] == "FAIL"
+    assert "calibration_id" in out["feature_error"]
+
+
+def test_extract_dataset_partial_gains_fail_closed(tmp_path):
+    out = _calibration_meta(tmp_path, calibration_id="cal-v2", calibration_gain_r=1.0)
+    assert out["quality_status"] == "FAIL"
+    assert "all of calibration_gain_r" in out["feature_error"]
+
+
+def test_extract_dataset_invalid_gains_fail_closed(tmp_path):
+    out = _calibration_meta(tmp_path, calibration_id="cal-v2", calibration_gain_r=1.0,
+                            calibration_gain_g=-1.0, calibration_gain_b=1.0)
+    assert out["quality_status"] == "FAIL"
+    assert "channel_gains" in out["feature_error"]

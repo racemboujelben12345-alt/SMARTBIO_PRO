@@ -96,6 +96,14 @@ Notation: `L_k,i` = linear value of channel k ∈ {R, G, B} at valid pixel i
   the row is labelled `calibration_status = uncalibrated`; comparisons across
   devices or sessions are then not quantitative. Gains must be fitted on
   training/calibration data only.
+- **Calibration traceability:** a `calibration_id` and channel gains are
+  accepted only together. In `extract_dataset(..., quality_gated=True)` the
+  gains are read from the metadata columns `calibration_gain_r`,
+  `calibration_gain_g` and `calibration_gain_b` (all three or none). A row with
+  a `calibration_id` but no gains, gains but no `calibration_id`, partial gains,
+  or non-finite/negative gains is recorded as `quality_status = FAIL` with an
+  explicit `feature_error`. An uncalibrated row therefore never carries a
+  calibration ID.
 - **Quality:** only PASS ROIs enter the feature dataset; FAIL rows keep
   `quality_status = FAIL` and an explicit `feature_error`, never imputed values.
 - **Expected ranges** are mathematical bounds of the formulas, not clinical or
