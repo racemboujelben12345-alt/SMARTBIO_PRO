@@ -78,9 +78,9 @@ No actual image/manifest/canonical/split records are tracked. ROI and quantitati
 
 The current ROI code validates labels and geometry, not anatomical correctness or annotation reproducibility. Add annotation provenance and independent review evidence before describing ROIs as validated. Do not change the permitted labels or thresholds based only on this source review.
 
-### F5-03 — Freeze metadata finite-value check needs hardening (follow-up)
+### F5-03 — Freeze metadata finite-value check (hardening follow-up)
 
-In `src/smartbio/frozen_protocol.py`, `_nonempty` rejects `NaN` via the current test path, but its implementation does not explicitly reject positive or negative infinity: `pd.notna(float("inf"))` is true. The documentation says all non-finite numeric values are rejected, so the implementation and tests should be aligned with an explicit finite-number check and regression tests for both `+Inf` and `-Inf`. This is a freeze-record validation issue, not evidence that any dataset failed.
+The Phase 5 source review identified that the prior implementation rejected `NaN` but did not explicitly reject positive or negative infinity. A follow-up patch now uses an explicit finite-number check for real numeric scalars, handles pandas/NumPy scalar null booleans, and adds regression coverage for `NaN`, `+Inf`, `-Inf`, and a NumPy infinity scalar. This hardening is isolated to freeze-record metadata validation; it does not validate or change any dataset.
 
 ### F5-04 — ROI geometry thresholds need protocol-level justification (review)
 
