@@ -14,6 +14,7 @@ from typing import Sequence
 import numpy as np
 import pandas as pd
 
+from .feature_contract import validate_feature_table
 from .provenance_audit import audit_partitions
 from .quantitative_runner import (
     run_quantitative_experiment,
@@ -145,6 +146,17 @@ def run_scientific_experiment(
             raise ValueError(f"{name} partition must not be empty.")
         _validate_targets(frame, biomarker=config.biomarker, unit=config.unit, name=name)
         _validate_features(frame, config.feature_columns, name)
+
+    # Only quality-gated, consistently calibrated, leakage-free features may
+    # reach a model.
+    contract_errors = validate_feature_table(
+        partitions, config.feature_columns, calibration_id=config.calibration_id
+    )
+    if contract_errors:
+        raise ValueError(
+            "Feature-table contract failed before model fitting: "
+            + "; ".join(contract_errors)
+        )
 
     # Run the full quantitative contract on every partition before fitting.
     # No model is fitted when target provenance, acquisition metadata, or ROI
