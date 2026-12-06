@@ -37,6 +37,7 @@ from .output_policy import OutputPathError, validate_output_paths
 
 # Manifest CSVs: keep identity columns as exact strings (leading zeros).
 IDENTITY_CSV_DTYPE = {column: "string" for column in IDENTITY_COLUMNS}
+OUTPUT_HELP = "New output file/directory; inside a Git repository it must be git-ignored, and existing targets are never overwritten (recommended local root: outputs/local/)."
 
 
 def _guard_output_paths(command: str, *paths) -> None:
@@ -88,23 +89,23 @@ def main():
     p.add_argument("--dataset", required=True)
     p.add_argument("--biomarker", required=True, choices=["hemoglobin","bilirubin"])
     p.add_argument("--unit", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("audit")
     p.add_argument("--metadata", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
     p.add_argument("--exclusions", default=None,
                    help="Local exclusion manifest (SHA-256 based); validated against the files.")
 
     p = sub.add_parser("split")
     p.add_argument("--metadata", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
     p.add_argument("--exclusions", default=None,
                    help="Local exclusion manifest (SHA-256 based); validated against the files.")
 
     p = sub.add_parser("features")
     p.add_argument("--metadata", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
     p.add_argument("--quality-gated", action="store_true",
                    help="Route ROIs through the optical quality gate before feature extraction.")
     p.add_argument("--exclusions", default=None,
@@ -112,8 +113,14 @@ def main():
 
     p = sub.add_parser("exclusions-draft")
     p.add_argument("--metadata", required=True)
-    p.add_argument("--output", required=True,
-                   help="Local manifest path; must be git-ignored (e.g. data/metadata/exclusions/).")
+    p.add_argument(
+        "--output",
+        required=True,
+        help=(
+            "Local manifest path; must be git-ignored if inside the repository. "
+            "Use a new path; existing outputs are never overwritten."
+        ),
+    )
 
     p = sub.add_parser("neojaundice-audit")
     p.add_argument("--csv", required=True)
@@ -137,36 +144,36 @@ def main():
 
     p = sub.add_parser("physics-audit")
     p.add_argument("--metadata", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("sewa-preflight")
     p.add_argument("--metadata", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("fingertip-preflight")
     p.add_argument("--manifest", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("fingertip-video-validate")
     p.add_argument("--manifest", required=True)
     p.add_argument("--video-root", default=None)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("ingest-sewa")
     p.add_argument("--metadata", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("experimental-intake")
     p.add_argument("--manifest", required=True)
     p.add_argument("--data-root", default=None)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
     p.add_argument("--biomarker", required=True, choices=["hemoglobin","bilirubin"])
     p.add_argument("--unit", required=True)
 
     p = sub.add_parser("optical-audit")
     p.add_argument("--metadata", required=True)
     p.add_argument("--data-root", default=None)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
     p.add_argument("--min-valid-fraction", type=float, default=0.80)
 
     p = sub.add_parser("scientific-experiment")
@@ -186,12 +193,12 @@ def main():
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--bootstrap", type=int, default=2000)
     p.add_argument("--permutations", type=int, default=2000)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("quality")
     p.add_argument("--images", required=True)
     p.add_argument("--config", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("freeze-audit")
     p.add_argument("--record", required=True)
@@ -199,7 +206,7 @@ def main():
     p.add_argument("--train", required=True)
     p.add_argument("--calibration", required=True)
     p.add_argument("--test", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     args = parser.parse_args()
 
