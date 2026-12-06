@@ -117,7 +117,7 @@ The first implementation increment is now present on the audit branch:
 - `outputs/local/` is the documented default destination convention; the existing repository ignore rule already covers `outputs/`.
 - `tests/test_output_policy.py` covers paths outside Git, ignored and unignored paths inside Git, no-overwrite behavior, multiple-target validation, missing Git fail-closed behavior, and CLI integration.
 
-**Verification status:** implementation and test cases are committed to the feature branch. An initial CI run compiled the package and reported 493 passing tests with 2 compatibility-message assertion failures in the existing exclusions-draft tests; those messages have since been restored without weakening the output checks. A fresh complete CI run is still required. No local raw dataset was read or modified by these code/documentation changes. The cross-platform runtime behavior must also be confirmed by subsequent local use before this path policy is treated as released.
+**Verification status:** the initial compatibility issue was corrected while preserving the existing `exclusions-draft` refusal messages. The final branch revision passed the full CI workflow on Python 3.10, 3.11, 3.12, 3.13, and 3.14: `compileall` succeeded and all 498 tests passed on each version. Both the push workflow and the draft pull-request workflow completed successfully. No local raw dataset was read or modified by these code/documentation changes. Windows/Git Bash path behavior still needs confirmation on the operator's local clone before this path policy is treated as released.
 
 ## 7. Acceptance criteria
 
