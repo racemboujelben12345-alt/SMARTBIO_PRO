@@ -25,3 +25,7 @@ models/*
 !data/processed/.gitkeep
 !data/splits/.gitkeep
 !reports/.gitkeep
+
+# Local Python virtual environments
+.venv/
+.venv*/
