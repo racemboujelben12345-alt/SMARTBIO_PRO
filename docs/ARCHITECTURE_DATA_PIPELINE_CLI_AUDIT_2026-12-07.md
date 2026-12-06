@@ -111,12 +111,13 @@ The first implementation increment is now present on the audit branch:
 - `src/smartbio/output_policy.py` centralizes output validation for CLI commands.
 - Output targets inside a Git worktree are accepted only when `git check-ignore` confirms that the path is ignored. Paths outside a worktree remain supported.
 - Existing files, directories, and symlinks are rejected to prevent silent overwrite.
+- `data/raw/` is explicitly blocked as an output destination, even though it is Git-ignored.
 - Multiple outputs (for example, NeoJaundice report + optional canonical CSV, and all split partitions) are validated before the command creates any output.
 - The policy is applied to canonicalization, audit, split, feature extraction, exclusion drafts, NeoJaundice audit, preflights, SEWA ingestion, experimental intake, optical audit, scientific experiment, quality audit, freeze audit, and physics audit.
 - `outputs/local/` is the documented default destination convention; the existing repository ignore rule already covers `outputs/`.
 - `tests/test_output_policy.py` covers paths outside Git, ignored and unignored paths inside Git, no-overwrite behavior, multiple-target validation, missing Git fail-closed behavior, and CLI integration.
 
-**Verification status:** implementation and test cases are committed to the feature branch. GitHub Actions is the authoritative execution check; no local raw dataset was read or modified by these code/documentation changes. The test suite and cross-platform runtime behavior must be confirmed by CI and subsequent local use before this path policy is treated as released.
+**Verification status:** implementation and test cases are committed to the feature branch. An initial CI run compiled the package and reported 493 passing tests with 2 compatibility-message assertion failures in the existing exclusions-draft tests; those messages have since been restored without weakening the output checks. A fresh complete CI run is still required. No local raw dataset was read or modified by these code/documentation changes. The cross-platform runtime behavior must also be confirmed by subsequent local use before this path policy is treated as released.
 
 ## 7. Acceptance criteria
 
@@ -143,4 +144,4 @@ This work is complete only when:
 - No direct changes to `main`, no automatic merge, and no clinical or regulatory claims.
 
 ---
-**Audit status:** Initial repository-level review complete; implementation work is pending targeted code inspection and test design.
+**Audit status:** Initial repository review and Stage 1 CLI output-path implementation are complete on the feature branch; full CI verification and local Windows/Git Bash confirmation remain pending.
