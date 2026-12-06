@@ -8,7 +8,8 @@ import numpy as np
 import pandas as pd
 
 from .biophysics import chromaticity, relative_optical_density, srgb_to_linear
-from .roi import roi_box_from_values
+from .optical_pipeline import OpticalPreprocessConfig, preprocess_roi
+from .roi import roi_box_from_values, validate_roi_type
 
 
 @dataclass(frozen=True)
@@ -93,6 +94,119 @@ def extract_biophysical_features(rgb, *, reference=None,
     return features
 
 
+GATED_PROVENANCE_FIELDS = (
+    "biomarker",
+    "roi_type",
+    "quality_status",
+    "calibration_id",
+    "calibration_status",
+    "valid_fraction",
+    "saturation_fraction",
+    "n_valid_pixels",
+)
+
+
+def _features_from_linear_pixels(values: np.ndarray, config: FeatureConfig) -> dict[str, float]:
+    """Compute ROI features from an Nx3 array of valid linear-RGB pixels."""
+    mean = values.mean(axis=0)
+    features = {
+        "linear_r_mean": float(mean[0]),
+        "linear_g_mean": float(mean[1]),
+        "linear_b_mean": float(mean[2]),
+        "linear_total_mean": float(mean.sum()),
+    }
+    if config.include_std:
+        std = values.std(axis=0)
+        features.update({
+            "linear_r_std": float(std[0]),
+            "linear_g_std": float(std[1]),
+            "linear_b_std": float(std[2]),
+        })
+    total = values.sum(axis=1, keepdims=True)
+    chroma = (values / np.maximum(total, config.eps)).mean(axis=0)
+    features.update({
+        "chrom_r_mean": float(chroma[0]),
+        "chrom_g_mean": float(chroma[1]),
+        "chrom_b_mean": float(chroma[2]),
+    })
+    if config.include_ratios:
+        features.update({
+            "r_over_g": _safe_ratio(mean[0], mean[1], config.eps),
+            "r_over_b": _safe_ratio(mean[0], mean[2], config.eps),
+            "g_over_b": _safe_ratio(mean[1], mean[2], config.eps),
+        })
+    return features
+
+
+def extract_quality_gated_features(
+    rgb,
+    *,
+    biomarker: str,
+    roi_type: str,
+    config: FeatureConfig | None = None,
+    optical_config: OpticalPreprocessConfig | None = None,
+    channel_gains=None,
+    calibration_id: str | None = None,
+) -> dict[str, object]:
+    """Extract ROI features only through the optical quality gate.
+
+    Order: biomarker/ROI contract -> optical preprocessing (sRGB linearization,
+    saturation mask, optional traceable channel gains) -> quality gate ->
+    features computed on valid (non-clipped) linear pixels only.
+
+    A failed ROI raises ValueError: it never yields downstream features.
+    Provenance (biomarker, ROI, quality status, calibration ID/status, valid
+    and saturation fractions) is returned with every feature row.
+    """
+    config = config or FeatureConfig()
+    if config.eps <= 0 or not np.isfinite(config.eps):
+        raise ValueError("eps must be finite and > 0.")
+    if config.include_relative_od:
+        raise ValueError(
+            "Relative OD is not supported in the quality-gated path: it needs a "
+            "matched reference acquisition with its own quality control."
+        )
+
+    biomarker_key = str(biomarker or "").strip().lower()
+    roi_key = str(roi_type or "").strip().lower()
+    if not biomarker_key or biomarker_key in {"nan", "none"}:
+        raise ValueError("biomarker is required for quality-gated feature extraction.")
+    if not roi_key or roi_key in {"nan", "none"}:
+        raise ValueError("roi_type is required for quality-gated feature extraction.")
+    validate_roi_type(biomarker_key, roi_key)
+
+    result = preprocess_roi(
+        rgb,
+        config=optical_config,
+        channel_gains=channel_gains,
+        calibration_id=calibration_id,
+    )
+    if result.quality_status != "PASS":
+        raise ValueError(
+            "ROI failed optical quality control "
+            f"(valid_fraction={result.valid_fraction:.3f}); no features extracted."
+        )
+    if not np.any(result.valid_mask):
+        raise ValueError("ROI has no valid pixels; no features extracted.")
+
+    values = result.linear_rgb[result.valid_mask]
+    features = _features_from_linear_pixels(values, config)
+    if not np.isfinite(list(features.values())).all():
+        raise ValueError("Feature extraction produced non-finite values.")
+
+    provenance = {
+        "biomarker": biomarker_key,
+        "roi_type": roi_key,
+        "quality_status": result.quality_status,
+        "calibration_id": result.calibration_id,
+        "calibration_status": "calibrated" if channel_gains is not None else "uncalibrated",
+        "valid_fraction": result.valid_fraction,
+        "saturation_fraction": result.saturation_fraction,
+        "n_valid_pixels": int(values.shape[0]),
+    }
+    return {**provenance, **features}
+
+
 # Backward-compatible acquisition helpers retained from the previous feature API.
 def load_rgb(path):
     image = cv2.imread(str(path), cv2.IMREAD_COLOR)
@@ -134,7 +248,16 @@ def extract(path, roi=None, roi_fraction=0.60, *, allow_demo_center_roi=False):
     return extract_biophysical_features(rgb)
 
 
-def extract_dataset(metadata_csv, output_csv, *, require_explicit_roi=True):
+def _row_text(row, key):
+    value = row.get(key) if key in row.index else None
+    if value is None or (not isinstance(value, str) and pd.isna(value)):
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def extract_dataset(metadata_csv, output_csv, *, require_explicit_roi=True,
+                    quality_gated=False):
     df = pd.read_csv(metadata_csv)
     if "image_path" not in df:
         raise ValueError("image_path is required.")
@@ -143,7 +266,15 @@ def extract_dataset(metadata_csv, output_csv, *, require_explicit_roi=True):
         item = row.to_dict()
         try:
             image = load_rgb(row["image_path"])
-            if require_explicit_roi:
+            if quality_gated:
+                roi = roi_from_metadata(image, row)
+                item.update(extract_quality_gated_features(
+                    roi,
+                    biomarker=_row_text(row, "biomarker"),
+                    roi_type=_row_text(row, "roi_type"),
+                    calibration_id=_row_text(row, "calibration_id"),
+                ))
+            elif require_explicit_roi:
                 roi = roi_from_metadata(image, row)
                 item.update(extract_biophysical_features(roi))
             else:
@@ -151,6 +282,8 @@ def extract_dataset(metadata_csv, output_csv, *, require_explicit_roi=True):
             item["feature_error"] = None
         except Exception as exc:
             item["feature_error"] = str(exc)
+            if quality_gated:
+                item["quality_status"] = "FAIL"
         rows.append(item)
     out = pd.DataFrame(rows)
     Path(output_csv).parent.mkdir(parents=True, exist_ok=True)

@@ -63,6 +63,8 @@ def main():
     p = sub.add_parser("features")
     p.add_argument("--metadata", required=True)
     p.add_argument("--output", required=True)
+    p.add_argument("--quality-gated", action="store_true",
+                   help="Route ROIs through the optical quality gate before feature extraction.")
 
     p = sub.add_parser("physics-audit")
     p.add_argument("--metadata", required=True)
@@ -222,7 +224,7 @@ def main():
             te.to_csv(f"{args.output}_{biomarker}_test.csv", index=False)
 
     elif args.cmd == "features":
-        extract_dataset(args.metadata, args.output)
+        extract_dataset(args.metadata, args.output, quality_gated=args.quality_gated)
 
     elif args.cmd == "sewa-preflight":
         report = preflight_sewa(load_metadata_table(args.metadata))
