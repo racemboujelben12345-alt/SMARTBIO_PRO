@@ -103,7 +103,7 @@ All CLI commands that generate files or report directories validate their output
 - Existing files and directories are never overwritten. Use a new run-specific name for each report.
 - Output paths outside the repository are also supported.
 - The recommended local artifact root is `outputs/local/`; the repository already ignores the complete `outputs/` directory.
-- Raw source images and source metadata remain inputs only. Do not use a raw-data directory as an output destination.
+- Raw source images and source metadata remain inputs only. The CLI explicitly refuses output targets under `data/raw/`, even though that directory is Git-ignored.
 
 Use repository-relative paths with forward slashes. The same examples work from Git Bash and Windows PowerShell when the current directory is the repository root:
 
