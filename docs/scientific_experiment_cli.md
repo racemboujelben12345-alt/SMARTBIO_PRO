@@ -21,6 +21,24 @@ Required target fields include:
 
 ROI/acquisition provenance is enforced by the downstream quantitative benchmark gate.
 
+### Feature-table contract (checked before any model is built)
+
+`validate_feature_table` (`src/smartbio/feature_contract.py`) runs on all three
+partitions before model construction. The experiment stops if:
+
+- a feature column is an identity, target or provenance column, or a known
+  leakage column (`patient_id`, `target_value`, `quality_status`,
+  `calibration_id`, `valid_fraction`, `feature_error`, NeoJaundice `Treatment`
+  or `blood(mg/dL)`, ...);
+- `quality_status` is missing or any row is not `PASS` (features must come from
+  `features --quality-gated`);
+- any row carries a `feature_error`;
+- `calibration_status` is missing or not `calibrated`/`uncalibrated`;
+- uncalibrated rows carry a `calibration_id`, or calibrated rows lack one;
+- the partitions do not share a single calibration state;
+- `--calibration-id` does not match the features (`none` for uncalibrated
+  features, the exact ID otherwise).
+
 ## Execution
 
 Example:

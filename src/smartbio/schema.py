@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from typing import Optional
 
+import pandas as pd
+
 CANONICAL_COLUMNS = [
     "patient_id","image_id","image_path","source_dataset","biomarker",
     "target_value","target_unit","target_source","reference_method",
@@ -9,6 +11,20 @@ CANONICAL_COLUMNS = [
     "iso","white_balance_mode","working_distance_mm","incidence_angle_deg",
     "image_format","bit_depth","raw_available",
 ]
+
+# Identifier columns: labels, never numbers. Reading them as strings keeps
+# "0001", "01" and "1" distinct (default CSV parsing would merge them into 1).
+IDENTITY_COLUMNS = ("patient_id", "image_id", "acquisition_id", "reference_measurement_id")
+
+
+def read_canonical_csv(path) -> pd.DataFrame:
+    """Read a canonical-format CSV with identity columns kept as exact strings.
+
+    Only the identity columns are forced to string; all other columns keep
+    pandas' default type inference. Absent identity columns are ignored.
+    """
+    return pd.read_csv(path, dtype={column: "string" for column in IDENTITY_COLUMNS})
+
 
 @dataclass(frozen=True)
 class ColumnMapping:

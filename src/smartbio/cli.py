@@ -4,11 +4,11 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from .schema import ColumnMapping
+from .schema import IDENTITY_COLUMNS, ColumnMapping, read_canonical_csv
 from .schema_discovery import print_schema_report
 from .canonical import build_canonical
 from .audit import (
-    inventory, exact_duplicate_groups, quality_audit,
+    inventory, exact_duplicate_groups, cross_patient_duplicate_groups, quality_audit,
     missingness, target_summary, audit_gate
 )
 from .splits import patient_split, assert_no_patient_overlap
@@ -32,6 +32,26 @@ from .roi import (
 )
 from .scientific_experiment import ScientificExperimentConfig, run_scientific_experiment
 from .frozen_protocol import validate_frozen_benchmark_record
+from .exclusions import draft_manifest, prepare_rows
+
+# Manifest CSVs: keep identity columns as exact strings (leading zeros).
+IDENTITY_CSV_DTYPE = {column: "string" for column in IDENTITY_COLUMNS}
+
+
+def _is_unignored_in_git(path) -> bool:
+    """True only when path is inside a git work tree and not git-ignored."""
+    import subprocess
+    target = Path(path).resolve()
+    parent = target.parent
+    while not parent.exists():
+        parent = parent.parent
+    try:
+        result = subprocess.run(["git", "check-ignore", "-q", str(target)],
+                                cwd=parent, capture_output=True)
+    except OSError:
+        return False
+    return result.returncode == 1  # 0 = ignored, 128 = not in a repository
+
 
 _IDENTITY_CSV_COLUMNS = (
     "patient_id",
@@ -76,14 +96,33 @@ def main():
     p = sub.add_parser("audit")
     p.add_argument("--metadata", required=True)
     p.add_argument("--output", required=True)
+    p.add_argument("--exclusions", default=None,
+                   help="Local exclusion manifest (SHA-256 based); validated against the files.")
 
     p = sub.add_parser("split")
     p.add_argument("--metadata", required=True)
     p.add_argument("--output", required=True)
+    p.add_argument("--exclusions", default=None,
+                   help="Local exclusion manifest (SHA-256 based); validated against the files.")
 
     p = sub.add_parser("features")
     p.add_argument("--metadata", required=True)
     p.add_argument("--output", required=True)
+    p.add_argument("--quality-gated", action="store_true",
+                   help="Route ROIs through the optical quality gate before feature extraction.")
+    p.add_argument("--exclusions", default=None,
+                   help="Local exclusion manifest (SHA-256 based); validated against the files.")
+
+    p = sub.add_parser("exclusions-draft")
+    p.add_argument("--metadata", required=True)
+    p.add_argument("--output", required=True,
+                   help="Local manifest path; must be git-ignored (e.g. data/metadata/exclusions/).")
+
+    p = sub.add_parser("neojaundice-audit")
+    p.add_argument("--csv", required=True)
+    p.add_argument("--images", required=True)
+    p.add_argument("--output", required=True, help="Aggregate JSON report (no patient rows).")
+    p.add_argument("--canonical-output", default=None, help="Optional local canonical CSV (never commit).")
 
     p = sub.add_parser("physics-audit")
     p.add_argument("--metadata", required=True)
@@ -179,13 +218,21 @@ def main():
 
     elif args.cmd == "audit":
         out = Path(args.output); out.mkdir(parents=True, exist_ok=True)
-        df = _read_csv_with_string_identities(args.metadata)
+        df = read_canonical_csv(args.metadata)
         validation = validate_canonical(df)
         if not validation["valid"]:
             (out / "schema_validation.json").write_text(
                 json.dumps(validation, indent=2), encoding="utf-8"
             )
             raise SystemExit("SCHEMA VALIDATION FAILED: " + "; ".join(validation["errors"]))
+        exclusion_summary = {"manifest": "none"}
+        if args.exclusions:
+            try:
+                df, _, exclusion_summary = prepare_rows(
+                    df, args.exclusions, require_readable=False, require_no_conflicts=False
+                )
+            except ValueError as exc:
+                raise SystemExit(f"AUDIT FAILED: {exc}") from exc
         inv = inventory(df)
         dups = exact_duplicate_groups(inv)
         qual = quality_audit(inv)
@@ -219,6 +266,8 @@ def main():
             "patients": int(df["patient_id"].nunique()),
             "biomarkers": sorted(df["biomarker"].dropna().unique().tolist()),
             "checks": checks,
+            "cross_patient_duplicate_groups": int(len(cross_patient_duplicate_groups(inv))),
+            "exclusions": exclusion_summary,
             "data_integrity_passed": bool(integrity_passed),
             "quantitative_eligibility": quantitative,
             "quantitative_eligibility_passed": bool(quantitative["valid"]),
@@ -244,7 +293,15 @@ def main():
             )
 
     elif args.cmd == "split":
-        df = _read_csv_with_string_identities(args.metadata)
+        df = read_canonical_csv(args.metadata)
+        # Content-level leakage guard: identical images assigned to different
+        # patients cannot be kept apart by a patient-level split unless every
+        # copy is excluded through a validated manifest.
+        try:
+            df, _, exclusion_summary = prepare_rows(df, args.exclusions)
+        except ValueError as exc:
+            raise SystemExit(f"SPLIT REFUSED: {exc}") from exc
+        print(json.dumps({"exclusions": exclusion_summary}, indent=2))
         base = Path(args.output)
         base.parent.mkdir(parents=True, exist_ok=True)
         for biomarker, part in df.groupby("biomarker"):
@@ -255,7 +312,45 @@ def main():
             te.to_csv(f"{args.output}_{biomarker}_test.csv", index=False)
 
     elif args.cmd == "features":
-        extract_dataset(args.metadata, args.output)
+        df = read_canonical_csv(args.metadata)
+        if args.exclusions and "patient_id" not in df.columns:
+            raise SystemExit("FEATURES REFUSED: patient_id is required to apply an exclusion manifest.")
+        if (args.exclusions or args.quality_gated) and "patient_id" in df.columns:
+            try:
+                df, _, exclusion_summary = prepare_rows(
+                    df, args.exclusions, require_readable=False,
+                    require_no_conflicts=args.quality_gated,
+                )
+            except ValueError as exc:
+                raise SystemExit(f"FEATURES REFUSED: {exc}") from exc
+            print(json.dumps({"exclusions": exclusion_summary}, indent=2))
+        extract_dataset(df, args.output, quality_gated=args.quality_gated)
+
+    elif args.cmd == "exclusions-draft":
+        out = Path(args.output)
+        if _is_unignored_in_git(out):
+            raise SystemExit(
+                "EXCLUSIONS DRAFT REFUSED: the output path is tracked by git; keep the real "
+                "manifest local in a git-ignored folder such as data/metadata/exclusions/."
+            )
+        if out.exists():
+            raise SystemExit("EXCLUSIONS DRAFT REFUSED: output exists; a reviewed manifest is never overwritten.")
+        draft = draft_manifest(read_canonical_csv(args.metadata))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        draft.to_csv(out, index=False)
+        print(json.dumps({
+            "entries": int(len(draft)),
+            "images_covered": int(draft["expected_copies"].sum()),
+            "status": "under_investigation",
+            "note": "Local file only. Review each entry; never commit it.",
+        }, indent=2))
+
+    elif args.cmd == "neojaundice-audit":
+        from .neojaundice_audit import audit_neojaundice
+        report = audit_neojaundice(args.csv, args.images, canonical_output=args.canonical_output)
+        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.output).write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(json.dumps(report, indent=2))
 
     elif args.cmd == "sewa-preflight":
         report = preflight_sewa(load_metadata_table(args.metadata))
@@ -266,7 +361,7 @@ def main():
             raise SystemExit("SEWA PREFLIGHT NOT READY: downstream quantitative gates remain closed.")
 
     elif args.cmd == "fingertip-preflight":
-        report = preflight_fingertip(load_metadata_table(args.manifest))
+        report = preflight_fingertip(load_metadata_table(args.manifest, csv_dtype=IDENTITY_CSV_DTYPE))
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_text(json.dumps(report.to_dict(), indent=2), encoding="utf-8")
         print(json.dumps(report.to_dict(), indent=2))
@@ -274,7 +369,7 @@ def main():
             raise SystemExit("FINGERTIP PREFLIGHT NOT READY: downstream quantitative gates remain closed.")
 
     elif args.cmd == "fingertip-video-validate":
-        manifest = load_metadata_table(args.manifest)
+        manifest = load_metadata_table(args.manifest, csv_dtype=IDENTITY_CSV_DTYPE)
         report = validate_fingertip_videos(manifest, video_root=args.video_root)
         out = Path(args.output)
         out.mkdir(parents=True, exist_ok=True)
@@ -310,7 +405,7 @@ def main():
         }, indent=2))
 
     elif args.cmd == "experimental-intake":
-        manifest = load_metadata_table(args.manifest)
+        manifest = load_metadata_table(args.manifest, csv_dtype=IDENTITY_CSV_DTYPE)
         report = audit_experimental_intake(
             manifest,
             data_root=args.data_root,
@@ -332,7 +427,7 @@ def main():
             raise SystemExit("EXPERIMENTAL INTAKE FAILED: quantitative analysis remains closed.")
 
     elif args.cmd == "optical-audit":
-        df = _read_csv_with_string_identities(args.metadata)
+        df = read_canonical_csv(args.metadata)
         required = {"image_path", "biomarker", "roi_type", "roi_x0", "roi_y0", "roi_x1", "roi_y1"}
         missing = required - set(df.columns)
         if missing:
@@ -415,9 +510,9 @@ def main():
         )
         try:
             report = run_scientific_experiment(
-                _read_csv_with_string_identities(args.train),
-                _read_csv_with_string_identities(args.calibration),
-                _read_csv_with_string_identities(args.test),
+                read_canonical_csv(args.train),
+                read_canonical_csv(args.calibration),
+                read_canonical_csv(args.test),
                 config=config,
                 n_bootstrap=args.bootstrap,
                 n_permutations=args.permutations,
@@ -520,7 +615,7 @@ def main():
             raise SystemExit("FREEZE AUDIT FAILED: frozen benchmark execution remains closed.")
 
     elif args.cmd == "physics-audit":
-        df = _read_csv_with_string_identities(args.metadata)
+        df = read_canonical_csv(args.metadata)
         records = []
         for _, row in df.iterrows():
             r = row.to_dict()

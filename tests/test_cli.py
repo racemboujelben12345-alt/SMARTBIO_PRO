@@ -16,6 +16,11 @@ def _run_cli(monkeypatch, argv: list[str]) -> None:
 
 
 def test_cli_canonicalize_and_split_preserve_leading_zero_identities(tmp_path, monkeypatch):
+    # Create distinct, readable temporary images for the split integrity guard.
+    for i in range(1, 11):
+        pixels = np.full((16, 16, 3), 20 + i * 15, dtype=np.uint8)
+        Image.fromarray(pixels).save(tmp_path / f"img_{i:02d}.jpg")
+
     raw_csv = tmp_path / "raw.csv"
     pd.DataFrame([
         {
@@ -23,7 +28,7 @@ def test_cli_canonicalize_and_split_preserve_leading_zero_identities(tmp_path, m
             "iid": f"{100 + i:04d}",
             "aid": f"{10 + i:04d}",
             "rid": f"{i:04d}",
-            "img": f"img_{i:02d}.jpg",
+            "img": str(tmp_path / f"img_{i:02d}.jpg"),
             "hb": 11.5 + 0.2 * i,
         }
         for i in range(1, 11)
