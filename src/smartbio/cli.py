@@ -30,7 +30,7 @@ from .roi import (
     validate_roi_geometry,
     validate_roi_type,
 )
-from .scientific_experiment import ScientificExperimentConfig, run_scientific_experiment
+from .scientific_experiment import ScientificExperimentConfig, run_frozen_scientific_experiment
 from .frozen_protocol import validate_frozen_benchmark_record
 from .exclusions import draft_manifest, prepare_rows
 from .output_policy import OutputPathError, validate_output_paths
@@ -177,6 +177,10 @@ def main():
     p.add_argument("--min-valid-fraction", type=float, default=0.80)
 
     p = sub.add_parser("scientific-experiment")
+    p.add_argument("--freeze-record", required=True,
+                   help="Freeze record JSON; the experiment runs only after a passing freeze audit.")
+    p.add_argument("--canonical", required=True,
+                   help="Canonical table whose SHA-256 is pinned in the freeze record.")
     p.add_argument("--train", required=True)
     p.add_argument("--calibration", required=True)
     p.add_argument("--test", required=True)
@@ -555,10 +559,15 @@ def main():
             random_seed=args.seed,
         )
         try:
-            report = run_scientific_experiment(
-                read_canonical_csv(args.train),
-                read_canonical_csv(args.calibration),
-                read_canonical_csv(args.test),
+            record = json.loads(Path(args.freeze_record).read_text(encoding="utf-8"))
+            report = run_frozen_scientific_experiment(
+                record,
+                canonical_path=args.canonical,
+                partition_paths={
+                    "train": args.train,
+                    "calibration": args.calibration,
+                    "test": args.test,
+                },
                 config=config,
                 n_bootstrap=args.bootstrap,
                 n_permutations=args.permutations,

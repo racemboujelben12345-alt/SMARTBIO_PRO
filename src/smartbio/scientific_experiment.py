@@ -8,19 +8,26 @@ This is an engineering/research execution layer, not a clinical validation tool.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Sequence
+import hashlib
+import io
+import math
+import numbers
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
 
 from .feature_contract import validate_feature_table
-from .provenance_audit import audit_partitions
+from .frozen_protocol import PARTITIONS, validate_frozen_benchmark_record
+from .provenance_audit import audit_partition_image_content, audit_partitions
 from .quantitative_runner import (
     run_quantitative_experiment,
     validate_quantitative_partition,
 )
 from .regression import make_baselines
+from .schema import read_canonical_csv
 from .uncertainty import fit_split_conformal, interval_metrics, predict_interval
 
 
@@ -82,6 +89,10 @@ class ScientificExperimentReport:
     uncertainty: dict[str, float]
     abstained_test: int
     max_interval_width: float | None
+    # True only when run through run_frozen_scientific_experiment, i.e. after a
+    # passing freeze audit, hash-verified partitions and an image content check.
+    freeze_verified: bool = False
+    image_content_check: dict[str, object] | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -100,6 +111,8 @@ class ScientificExperimentReport:
             "uncertainty": self.uncertainty,
             "abstained_test": self.abstained_test,
             "max_interval_width": self.max_interval_width,
+            "freeze_verified": self.freeze_verified,
+            "image_content_check": self.image_content_check,
         }
 
 
@@ -253,3 +266,126 @@ def run_scientific_experiment(
         abstained_test=abstained,
         max_interval_width=config.max_interval_width,
     )
+
+
+PARTITION_HASH_FIELDS = {
+    "train": "development_partition_sha256",
+    "calibration": "calibration_partition_sha256",
+    "test": "frozen_test_partition_sha256",
+}
+
+
+def _same_text(record_value, expected) -> bool:
+    return str(record_value).strip() == str(expected).strip()
+
+
+def _freeze_record_config_errors(
+    record: Mapping[str, object], config: ScientificExperimentConfig
+) -> list[str]:
+    """The experiment must run exactly what was frozen, nothing chosen afterwards."""
+    errors: list[str] = []
+    if str(record.get("biomarker", "")).strip().lower() != config.biomarker:
+        errors.append("biomarker differs from the freeze record.")
+    if not _same_text(record.get("target_unit", ""), config.unit):
+        errors.append("unit differs from the freeze record.")
+    if not _same_text(record.get("dataset_name", ""), config.dataset):
+        errors.append("dataset differs from the freeze record's dataset_name.")
+    if not _same_text(record.get("dataset_version", ""), config.dataset_version):
+        errors.append("dataset_version differs from the freeze record.")
+
+    frozen_features = record.get("ordered_feature_columns")
+    if not isinstance(frozen_features, (list, tuple)) or \
+            [str(c) for c in frozen_features] != list(config.feature_columns):
+        errors.append("feature columns differ from ordered_feature_columns (names and order).")
+
+    model_spec = record.get("model_and_hyperparameters")
+    if not isinstance(model_spec, Mapping) or "model" not in model_spec:
+        errors.append("model_and_hyperparameters must be a mapping with a 'model' key.")
+    elif not _same_text(model_spec["model"], config.model):
+        errors.append("model differs from the freeze record.")
+
+    uncertainty = record.get("uncertainty_configuration")
+    if not isinstance(uncertainty, Mapping) or "alpha" not in uncertainty:
+        errors.append("uncertainty_configuration must be a mapping with an 'alpha' key.")
+    else:
+        alpha = uncertainty["alpha"]
+        if isinstance(alpha, bool) or not isinstance(alpha, numbers.Real) or \
+                not math.isclose(float(alpha), config.alpha, rel_tol=0, abs_tol=1e-12):
+            errors.append("alpha differs from the freeze record.")
+        frozen_width = uncertainty.get("max_interval_width")
+        if frozen_width is None or config.max_interval_width is None:
+            if frozen_width is not None or config.max_interval_width is not None:
+                errors.append("max_interval_width differs from the freeze record.")
+        elif isinstance(frozen_width, bool) or not isinstance(frozen_width, numbers.Real) or \
+                not math.isclose(float(frozen_width), config.max_interval_width,
+                                 rel_tol=0, abs_tol=1e-12):
+            errors.append("max_interval_width differs from the freeze record.")
+
+    seed = record.get("random_seed")
+    if isinstance(seed, bool) or not isinstance(seed, numbers.Integral) or int(seed) != config.random_seed:
+        errors.append("random_seed differs from the freeze record.")
+    return errors
+
+
+def _read_frozen_partition(path, expected_sha256: str, name: str) -> pd.DataFrame:
+    """Parse exactly the bytes whose hash matches the freeze record.
+
+    Hashing and parsing the same in-memory bytes closes the window in which a
+    file could change between the freeze audit and the experiment.
+    """
+    data = Path(path).read_bytes()
+    if hashlib.sha256(data).hexdigest() != str(expected_sha256).strip().lower():
+        raise ValueError(f"{name} partition changed after the freeze audit.")
+    return read_canonical_csv(io.BytesIO(data))
+
+
+def run_frozen_scientific_experiment(
+    record: Mapping[str, object],
+    *,
+    canonical_path,
+    partition_paths: Mapping[str, object],
+    config: ScientificExperimentConfig,
+    n_bootstrap: int = 2000,
+    n_permutations: int = 2000,
+) -> ScientificExperimentReport:
+    """Run an experiment only on frozen, hash-verified, content-disjoint partitions.
+
+    Fail-closed order, all before any model is fitted:
+    1. the freeze audit (record fields, canonical and partition SHA-256,
+       canonical membership, identity overlap) must PASS;
+    2. the experiment configuration must equal the frozen one;
+    3. each partition is parsed from the exact bytes whose SHA-256 was frozen;
+    4. every image file is hashed: no content may cross partitions or patients.
+    Then the regular experiment gates (feature contract, quantitative preflight,
+    identity overlap) run as usual.
+    """
+    audit = validate_frozen_benchmark_record(
+        record, canonical_path=canonical_path, partition_paths=partition_paths
+    )
+    if not audit["valid"]:
+        raise ValueError("Freeze audit failed: " + "; ".join(audit["errors"]))
+
+    config_errors = _freeze_record_config_errors(record, config)
+    if config_errors:
+        raise ValueError(
+            "Experiment configuration does not match the freeze record: "
+            + "; ".join(config_errors)
+        )
+
+    frames = {
+        name: _read_frozen_partition(
+            partition_paths[name], record[PARTITION_HASH_FIELDS[name]], name
+        )
+        for name in PARTITIONS
+    }
+    image_check = audit_partition_image_content(frames)
+
+    report = run_scientific_experiment(
+        frames["train"],
+        frames["calibration"],
+        frames["test"],
+        config=config,
+        n_bootstrap=n_bootstrap,
+        n_permutations=n_permutations,
+    )
+    return replace(report, freeze_verified=True, image_content_check=image_check)
