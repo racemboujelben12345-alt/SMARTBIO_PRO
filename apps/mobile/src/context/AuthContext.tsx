@@ -41,6 +41,7 @@ type AuthContextValue = {
   signUpWithEmail: (
     input: SignUpInput,
   ) => Promise<{ needsEmailConfirmation: boolean }>;
+  requestPasswordReset: (email: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   handleAuthCallbackUrl: (url: string) => Promise<boolean>;
   refreshProfile: () => Promise<void>;
@@ -50,6 +51,9 @@ type AuthContextValue = {
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+const SUPABASE_MISSING_MESSAGE =
+  "Supabase authentication is not configured yet. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to apps/mobile/.env and restart the app.";
 
 function fallbackProfileFromUser(user: User): UserProfile {
   const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
@@ -142,11 +146,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const handleAuthCallbackUrl = useCallback(async (url: string) => {
     if (!supabase) return false;
+
     const { code, accessToken, refreshToken, errorDescription } =
       parseCallbackParams(url);
 
     if (errorDescription) {
       throw new Error(decodeURIComponent(errorDescription));
+    }
+
+    // On web, detectSessionInUrl may have already exchanged the PKCE code on boot.
+    const { data: existingSession } = await supabase.auth.getSession();
+    if (existingSession.session) {
+      return true;
     }
 
     if (code) {
@@ -210,9 +221,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signInWithEmail = useCallback(
     async (email: string, password: string) => {
       if (!supabase) {
-        throw new Error(
-          "Supabase is not configured. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.",
-        );
+        throw new Error(SUPABASE_MISSING_MESSAGE);
       }
 
       const { error } = await supabase.auth.signInWithPassword({
@@ -226,9 +235,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signUpWithEmail = useCallback(async (input: SignUpInput) => {
     if (!supabase) {
-      throw new Error(
-        "Supabase is not configured. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.",
-      );
+      throw new Error(SUPABASE_MISSING_MESSAGE);
     }
 
     const { data, error } = await supabase.auth.signUp({
@@ -248,17 +255,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { needsEmailConfirmation: !data.session };
   }, []);
 
+  const requestPasswordReset = useCallback(async (email: string) => {
+    if (!supabase) {
+      throw new Error(SUPABASE_MISSING_MESSAGE);
+    }
+
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: getAuthRedirectUrl(),
+    });
+    if (error) throw new Error(formatAuthError(error));
+  }, []);
+
   const signInWithGoogle = useCallback(async () => {
     if (!supabase) {
       throw new Error(
-        "Supabase is not configured. Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.",
+        "Google sign-in requires Supabase configuration. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in apps/mobile/.env, and enable the Google provider in Supabase Authentication.",
       );
     }
 
     const redirectTo = getAuthRedirectUrl();
 
     if (Platform.OS === "web") {
-      const { error } = await supabase.auth.signInWithOAuth({
+      const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
           redirectTo,
@@ -266,6 +284,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         },
       });
       if (error) throw new Error(formatAuthError(error));
+      if (data?.url && typeof window !== "undefined") {
+        window.location.assign(data.url);
+      }
       return;
     }
 
@@ -342,7 +363,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const updatePassword = useCallback(async (newPassword: string) => {
     if (!supabase) {
-      throw new Error("Supabase is not configured.");
+      throw new Error(SUPABASE_MISSING_MESSAGE);
     }
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     if (error) throw new Error(formatAuthError(error));
@@ -372,6 +393,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authProvider,
       signInWithEmail,
       signUpWithEmail,
+      requestPasswordReset,
       signInWithGoogle,
       handleAuthCallbackUrl,
       refreshProfile,
@@ -387,6 +409,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authProvider,
       signInWithEmail,
       signUpWithEmail,
+      requestPasswordReset,
       signInWithGoogle,
       handleAuthCallbackUrl,
       refreshProfile,

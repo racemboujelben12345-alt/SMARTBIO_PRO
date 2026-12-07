@@ -8,10 +8,13 @@ SMARTBIO's product interface is a cross-platform application for Android, iOS an
 - **Design system:** warm ivory, deep teal, muted sage and terracotta design tokens, custom biomedical care motif, responsive layouts, accessible controls, Lucide icons
 - **Research engine:** existing Python package under `src/smartbio`; remains the source of scientific processing and validation logic
 
-## Local development
+## Local development & quick launch
 
 Requires Node.js 20.19+ and npm 10+.
 
+**Without typing terminal commands on Windows:** double-click `Launch-SMARTBIO-PRO.bat` to start the production web bundle and open `http://localhost:8081`, then click **Install SMARTBIO PRO** in Edge or Chrome to add a standalone Windows Desktop icon.
+
+**From a terminal:**
 ```bash
 npm install
 # Configure apps/api/.env and apps/mobile/.env from their .env.example files
@@ -20,7 +23,14 @@ npm run dev:api
 npm run dev:mobile
 ```
 
-See [docs/MOBILE_SUPABASE_AND_DEPLOYMENT.md](docs/MOBILE_SUPABASE_AND_DEPLOYMENT.md) for Supabase SQL migration, Google OAuth, Expo Web export, and EAS Build instructions.
+**Production web build & local server:**
+```bash
+npm run build:api
+npm run build:web
+npm run serve:web
+```
+
+See [docs/MOBILE_SUPABASE_AND_DEPLOYMENT.md](docs/MOBILE_SUPABASE_AND_DEPLOYMENT.md) for Supabase SQL migration, Google OAuth, Windows PWA desktop installation, Expo Web export, and Android/iOS EAS Build instructions.
 
 ## Data and scientific boundaries
 

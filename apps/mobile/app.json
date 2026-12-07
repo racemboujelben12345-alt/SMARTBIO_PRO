@@ -1,11 +1,17 @@
 {
   "expo": {
-    "name": "SMARTBIO",
+    "name": "SMARTBIO PRO",
     "slug": "smartbio",
     "scheme": "smartbio",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F7F4EE"
+    },
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
@@ -14,12 +20,14 @@
     "android": {
       "package": "org.smartbio.pro",
       "adaptiveIcon": {
-        "backgroundColor": "#F7F4EE"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0F4C4C"
       }
     },
     "web": {
       "bundler": "metro",
       "output": "single",
+      "favicon": "./public/favicon.png",
       "name": "SMARTBIO PRO",
       "shortName": "SMARTBIO",
       "description": "SMARTBIO PRO — Optical biomarker research companion",

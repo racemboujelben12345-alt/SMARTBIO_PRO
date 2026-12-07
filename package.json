@@ -8,7 +8,12 @@
   "scripts": {
     "dev:mobile": "npm run start --workspace @smartbio/mobile",
     "dev:api": "npm run dev --workspace @smartbio/api",
+    "build:api": "npm run build --workspace=@smartbio/api",
     "build:web": "npm run build:web --workspace @smartbio/mobile",
+    "serve:web": "node scripts/serve-web.mjs",
+    "start:api": "npm run start --workspace=@smartbio/api",
+    "build:android:preview": "npm run build:android:preview --workspace=@smartbio/mobile",
+    "build:android:prod": "npm run build:android:prod --workspace=@smartbio/mobile",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present"
   },

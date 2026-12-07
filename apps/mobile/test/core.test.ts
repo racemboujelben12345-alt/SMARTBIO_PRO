@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { formatAuthError } from "../src/lib/authErrors.js";
+import {
+  validateAuthForm,
+  validateEmailInput,
+} from "../src/lib/authValidation.js";
 import {
   formatAnatomicalSite,
   formatIllumination,
   isValidSiteForBranch,
   ROI_BY_BRANCH,
 } from "../src/lib/types.js";
+
+const MOBILE_ROOT = path.resolve(import.meta.dirname, "..");
 
 test("ROI_BY_BRANCH enforces Python package biomarker-to-ROI contracts", () => {
   assert.deepEqual(
@@ -47,4 +55,91 @@ test("formatAuthError translates technical Supabase errors into understandable m
     formatAuthError(new Error("Failed to fetch")),
     /internet connection/i,
   );
+});
+
+test("auth form validation catches invalid emails, short passwords, and missing signup names", () => {
+  assert.match(validateEmailInput("") ?? "", /enter your email/i);
+  assert.match(validateEmailInput("not-an-email") ?? "", /valid email/i);
+  assert.equal(validateEmailInput("researcher@smartbio.org"), null);
+
+  assert.match(
+    validateAuthForm({
+      mode: "signin",
+      email: "researcher@smartbio.org",
+      password: "short",
+      fullName: "",
+    }) ?? "",
+    /at least 8 characters/i,
+  );
+
+  assert.match(
+    validateAuthForm({
+      mode: "signup",
+      email: "researcher@smartbio.org",
+      password: "valid-password-123",
+      fullName: "A",
+    }) ?? "",
+    /full name/i,
+  );
+
+  assert.equal(
+    validateAuthForm({
+      mode: "signup",
+      email: "researcher@smartbio.org",
+      password: "valid-password-123",
+      fullName: "Dr. Amina Benali",
+    }),
+    null,
+  );
+});
+
+test("PWA manifest, service worker, and icon assets are present and consistent", () => {
+  const manifestPath = path.join(MOBILE_ROOT, "public", "manifest.json");
+  assert.equal(existsSync(manifestPath), true);
+
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
+    name: string;
+    short_name: string;
+    display: string;
+    theme_color: string;
+    background_color: string;
+    icons: Array<{ src: string; sizes: string; type: string }>;
+  };
+
+  assert.equal(manifest.name, "SMARTBIO PRO");
+  assert.equal(manifest.short_name, "SMARTBIO");
+  assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.theme_color, "#0F4C4C");
+  assert.equal(manifest.background_color, "#F7F4EE");
+  assert.ok(manifest.icons.length >= 3);
+
+  for (const icon of manifest.icons) {
+    const iconFile = path.join(
+      MOBILE_ROOT,
+      "public",
+      icon.src.replace(/^\//, ""),
+    );
+    assert.equal(existsSync(iconFile), true, `Missing PWA icon: ${icon.src}`);
+  }
+
+  for (const asset of [
+    "assets/icon.png",
+    "assets/adaptive-icon.png",
+    "assets/splash-icon.png",
+    "public/favicon.png",
+    "public/icons/apple-touch-icon.png",
+  ]) {
+    assert.equal(
+      existsSync(path.join(MOBILE_ROOT, asset)),
+      true,
+      `Missing asset: ${asset}`,
+    );
+  }
+
+  const swSource = readFileSync(
+    path.join(MOBILE_ROOT, "public", "sw.js"),
+    "utf8",
+  );
+  assert.match(swSource, /\/api\//);
+  assert.match(swSource, /url\.origin !== self\.location\.origin/);
 });

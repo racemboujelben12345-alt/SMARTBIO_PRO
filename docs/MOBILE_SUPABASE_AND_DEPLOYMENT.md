@@ -1,6 +1,6 @@
-# SMARTBIO PRO Mobile — Supabase, Google OAuth & Deployment Guide
+# SMARTBIO PRO Mobile — Supabase, Google OAuth, PWA & Deployment Guide
 
-This document explains how to configure **Supabase Authentication**, **Row Level Security (RLS)**, **Google OAuth**, the **Node.js Research API**, **Expo Web**, and **EAS Build**.
+This document explains how to configure **Supabase Authentication**, **Row Level Security (RLS)**, **Google OAuth**, the **Node.js Research API**, **Windows Desktop PWA installation**, and **Android/iOS EAS builds**.
 
 ---
 
@@ -20,7 +20,7 @@ This document explains how to configure **Supabase Authentication**, **Row Level
    - `supabase/migrations/001_initial_schema.sql`
 3. Verify in **Database -> Tables** that both `public.user_profiles` and `public.research_sessions` exist and have **RLS enabled**.
 4. Configure **Authentication -> URL Configuration**:
-   - **Site URL:** `http://localhost:8081` (for local Expo Web) or your deployed web URL.
+   - **Site URL:** `http://localhost:8081` (for local web/PWA) or your deployed HTTPS web URL.
    - **Redirect URLs** (add all that you use):
      - `http://localhost:8081/auth/callback`
      - `http://localhost:19006/auth/callback`
@@ -44,14 +44,14 @@ This document explains how to configure **Supabase Authentication**, **Row Level
    - Paste the **Client ID** and **Client Secret**.
    - Save.
 4. How the app handles redirects:
-   - **Web:** Redirects to `${window.location.origin}/auth/callback`, then exchanges the PKCE code for a session.
+   - **Web / Windows PWA:** Redirects to `${window.location.origin}/auth/callback`, then exchanges the PKCE code for a session.
    - **Android / iOS:** Opens an in-app browser session (`expo-web-browser`) and returns to `smartbio://auth/callback` via `expo-linking`, then exchanges the PKCE code for a session and persists tokens in `expo-secure-store`.
 
 ---
 
 ## 4. Environment Variables
 
-### Mobile Client (`apps/mobile/.env`)
+### Mobile / Web Client (`apps/mobile/.env`)
 Copy `apps/mobile/.env.example` to `apps/mobile/.env`:
 ```env
 EXPO_PUBLIC_API_URL=http://localhost:4000
@@ -73,39 +73,56 @@ SUPABASE_URL=https://your-project-ref.supabase.co
 
 ---
 
-## 5. Expo Web Export & Hosting
+## 5. Launch Without Typing Terminal Commands (Windows Desktop App / PWA)
 
-Build the static responsive web bundle:
-```bash
-npm run build:web
-```
-This exports into `web-build/` via `apps/mobile/app.json` (`web.output: "single"`).
-Because client-side routes such as `/auth` and `/auth/callback` are handled by Expo Router, configure your static web host (Cloudflare Pages, Netlify, Vercel, Nginx) to rewrite unknown routes to `/index.html`.
+### Option A: Double-click local launcher
+1. Double-click **`Launch-SMARTBIO-PRO.bat`** in the `SMARTBIO_PRO-mobile` folder.
+2. It starts the local web app (and API if built) and opens `http://localhost:8081` in your browser automatically.
+
+### Option B: Install SMARTBIO PRO on Windows with its own Desktop icon
+Once SMARTBIO PRO is open in **Microsoft Edge** or **Google Chrome** (either from `Launch-SMARTBIO-PRO.bat` at `http://localhost:8081` or from your deployed HTTPS URL):
+1. Look at the right side of the browser address bar for the **Install SMARTBIO PRO** icon (a small monitor with a downward arrow, or open browser menu `...` -> **Apps** -> **Install this site as an app**).
+2. Click **Install**.
+3. In the confirmation prompt, enable **Create Desktop shortcut** (or pin to Start / Taskbar).
+4. SMARTBIO PRO now launches in its own standalone window directly from your Windows Desktop icon without opening a terminal.
+
+> **Important:** If you run locally via `Launch-SMARTBIO-PRO.bat`, the local web server must be running when opening the local `http://localhost:8081` shortcut. If you deploy `web-build/` to an HTTPS static host (Cloudflare Pages, Netlify, Vercel), the installed Windows Desktop app works from anywhere without any local server.
 
 ---
 
-## 6. EAS Build Profiles (`apps/mobile/eas.json`)
+## 6. Production Web Build & Hosting
+
+Build and serve the production PWA bundle:
+```bash
+npm run build:api
+npm run build:web
+npm run serve:web
+```
+- Static files are generated in `web-build/` (including `manifest.json`, `sw.js`, `favicon.png`, and `icons/`).
+- Because client-side routes such as `/auth` and `/auth/callback` are handled by Expo Router, `scripts/serve-web.mjs` automatically serves `index.html` for SPA routes. On external static hosts, configure a rewrite rule for unknown paths to `/index.html`.
+
+---
+
+## 7. Android & iOS Builds with EAS (`apps/mobile/eas.json`)
 
 Install and sign in to EAS CLI if building native binaries:
 ```bash
 npm install -g eas-cli
 eas login
 ```
-Run from `apps/mobile`:
-- **Development build (with dev client):**
+Run from the repository root (`SMARTBIO_PRO-mobile`):
+- **Android internal test APK (sideloadable on Android devices):**
   ```bash
-  eas build --platform android --profile development
-  eas build --platform ios --profile development
+  npm run build:android:preview
   ```
-- **Internal preview build (Android APK / iOS ad-hoc):**
+- **Android Play Store App Bundle (AAB):**
   ```bash
-  eas build --platform android --profile preview
+  npm run build:android:prod
+  ```
+- Or run directly from `apps/mobile` for iOS/development builds:
+  ```bash
   eas build --platform ios --profile preview
-  ```
-- **Production store build (Android App Bundle / iOS IPA):**
-  ```bash
-  eas build --platform android --profile production
-  eas build --platform ios --profile production
+  eas build --platform android --profile development
   ```
 
 For EAS cloud builds, configure `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, and `EXPO_PUBLIC_API_URL` in EAS Environment Variables (never commit `.env`).

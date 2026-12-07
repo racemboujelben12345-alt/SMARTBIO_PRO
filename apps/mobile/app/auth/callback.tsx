@@ -9,10 +9,12 @@ import { palette } from "../../src/theme/tokens";
 
 export default function AuthCallbackScreen() {
   const router = useRouter();
-  const { handleAuthCallbackUrl, session } = useAuth();
+  const { handleAuthCallbackUrl, initializing, session } = useAuth();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (initializing || session) return;
+
     let active = true;
 
     async function completeCallback() {
@@ -40,13 +42,13 @@ export default function AuthCallbackScreen() {
     return () => {
       active = false;
     };
-  }, [handleAuthCallbackUrl]);
+  }, [handleAuthCallbackUrl, initializing, session]);
 
   useEffect(() => {
-    if (session) {
+    if (!initializing && session) {
       router.replace("/(tabs)");
     }
-  }, [router, session]);
+  }, [initializing, router, session]);
 
   return (
     <View style={styles.container}>

@@ -13,13 +13,22 @@ import {
   StatusBanner,
 } from "../../src/components/UiPrimitives";
 import { useAuth } from "../../src/context/AuthContext";
+import {
+  validateAuthForm,
+  validateEmailInput,
+} from "../../src/lib/authValidation";
 import { palette, radii, typography } from "../../src/theme/tokens";
 
 type AuthMode = "signin" | "signup";
 
 export default function AuthScreen() {
-  const { isConfigured, signInWithEmail, signUpWithEmail, signInWithGoogle } =
-    useAuth();
+  const {
+    isConfigured,
+    signInWithEmail,
+    signUpWithEmail,
+    requestPasswordReset,
+    signInWithGoogle,
+  } = useAuth();
 
   const [mode, setMode] = useState<AuthMode>("signin");
   const [email, setEmail] = useState("");
@@ -31,6 +40,7 @@ export default function AuthScreen() {
 
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const [resettingPassword, setResettingPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -44,29 +54,24 @@ export default function AuthScreen() {
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !trimmedEmail.includes("@")) {
-      setErrorMessage("Please enter a valid email address.");
-      return;
-    }
-    if (password.length < 8) {
-      setErrorMessage("Password must be at least 8 characters long.");
-      return;
-    }
-    if (mode === "signup" && fullName.trim().length < 2) {
-      setErrorMessage(
-        "Please enter your full name so we can set up your profile.",
-      );
+    const validationError = validateAuthForm({
+      mode,
+      email,
+      password,
+      fullName,
+    });
+    if (validationError) {
+      setErrorMessage(validationError);
       return;
     }
 
     setSubmitting(true);
     try {
       if (mode === "signin") {
-        await signInWithEmail(trimmedEmail, password);
+        await signInWithEmail(email.trim(), password);
       } else {
         const result = await signUpWithEmail({
-          email: trimmedEmail,
+          email: email.trim(),
           password,
           fullName: fullName.trim(),
           organization: organization.trim(),
@@ -109,6 +114,37 @@ export default function AuthScreen() {
     }
   };
 
+  const handlePasswordReset = async () => {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    const emailError = validateEmailInput(email);
+    if (emailError) {
+      setErrorMessage(
+        "Enter your account email above first, then choose Forgot password.",
+      );
+      return;
+    }
+
+    setResettingPassword(true);
+    try {
+      await requestPasswordReset(email.trim());
+      setSuccessMessage(
+        "If an account exists for that email, a password reset link has been sent.",
+      );
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Could not send password reset email.",
+      );
+    } finally {
+      setResettingPassword(false);
+    }
+  };
+
+  const anyBusy = submitting || googleSubmitting || resettingPassword;
+
   return (
     <ScreenShell keyboardAware maxWidth={500}>
       <View style={styles.headerBlock}>
@@ -142,8 +178,8 @@ export default function AuthScreen() {
         {!isConfigured ? (
           <StatusBanner
             tone="warning"
-            title="Supabase connection needed"
-            message="Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to apps/mobile/.env to enable sign-in and account registration."
+            title="Supabase setup required"
+            message="Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in apps/mobile/.env to activate sign-in, registration, and Google OAuth."
           />
         ) : null}
 
@@ -158,7 +194,7 @@ export default function AuthScreen() {
         {successMessage ? (
           <StatusBanner
             tone="success"
-            title="Account created"
+            title={mode === "signin" ? "Check your inbox" : "Account ready"}
             message={successMessage}
           />
         ) : null}
@@ -200,7 +236,7 @@ export default function AuthScreen() {
           label="Continue with Google"
           variant="secondary"
           loading={googleSubmitting}
-          disabled={!isConfigured || submitting}
+          disabled={anyBusy}
           onPress={handleGoogleSignIn}
         />
 
@@ -250,7 +286,11 @@ export default function AuthScreen() {
           autoCapitalize="none"
           autoCorrect={false}
           textContentType="emailAddress"
-          rightSlot={<Mail color={palette.subtle} size={17} />}
+          rightSlot={
+            <View style={styles.iconSlot}>
+              <Mail color={palette.subtle} size={17} />
+            </View>
+          }
         />
 
         <FormField
@@ -260,6 +300,9 @@ export default function AuthScreen() {
           onChangeText={setPassword}
           secureTextEntry={!showPassword}
           autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="done"
+          onSubmitEditing={handleSubmit}
           textContentType={mode === "signin" ? "password" : "newPassword"}
           rightSlot={
             <Pressable
@@ -267,11 +310,16 @@ export default function AuthScreen() {
               accessibilityLabel={
                 showPassword ? "Hide password" : "Show password"
               }
+              accessibilityState={{ selected: showPassword }}
               onPress={() => setShowPassword((prev) => !prev)}
-              hitSlop={10}
+              hitSlop={8}
+              style={({ pressed }) => [
+                styles.eyeButton,
+                pressed && styles.pressed,
+              ]}
             >
               {showPassword ? (
-                <EyeOff color={palette.muted} size={18} />
+                <EyeOff color={palette.teal} size={18} />
               ) : (
                 <Eye color={palette.muted} size={18} />
               )}
@@ -279,13 +327,46 @@ export default function AuthScreen() {
           }
         />
 
+        {mode === "signin" ? (
+          <View style={styles.helperLinksRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Forgot password"
+              disabled={anyBusy}
+              onPress={handlePasswordReset}
+              style={({ pressed }) => [styles.inlineLinkBtn, pressed && styles.pressed]}
+            >
+              <Text style={styles.inlineLinkText}>
+                {resettingPassword ? "Sending reset email…" : "Forgot password?"}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+
         <ActionButton
           label={mode === "signin" ? "Sign in" : "Create account"}
           loading={submitting}
-          disabled={!isConfigured || googleSubmitting}
+          disabled={anyBusy}
           onPress={handleSubmit}
           icon={<LockKeyhole color={palette.tealText} size={16} />}
         />
+
+        <View style={styles.switchFooter}>
+          <Text style={styles.switchPrompt}>
+            {mode === "signin"
+              ? "New to SMARTBIO PRO?"
+              : "Already have an account?"}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => switchMode(mode === "signin" ? "signup" : "signin")}
+            style={({ pressed }) => [styles.inlineLinkBtn, pressed && styles.pressed]}
+          >
+            <Text style={styles.inlineLinkText}>
+              {mode === "signin" ? "Create an account" : "Sign in"}
+            </Text>
+          </Pressable>
+        </View>
       </Panel>
 
       <Text style={styles.reassurance}>
@@ -386,6 +467,47 @@ const styles = StyleSheet.create({
   optionalCol: {
     flexGrow: 1,
     minWidth: 180,
+  },
+  iconSlot: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  eyeButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  helperLinksRow: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    marginTop: -6,
+  },
+  switchFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingTop: 2,
+  },
+  switchPrompt: {
+    color: palette.muted,
+    fontSize: 13,
+  },
+  inlineLinkBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+  },
+  inlineLinkText: {
+    color: palette.teal,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  pressed: {
+    opacity: 0.72,
   },
   reassurance: {
     color: palette.muted,

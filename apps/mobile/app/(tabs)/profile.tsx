@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { LockKeyhole, LogOut, ShieldCheck } from "lucide-react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Eye, EyeOff, LockKeyhole, LogOut, ShieldCheck } from "lucide-react-native";
 import { ScreenShell } from "../../src/components/ScreenShell";
 import {
   ActionButton,
@@ -36,6 +36,7 @@ export default function ProfileScreen() {
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -223,15 +224,32 @@ export default function ProfileScreen() {
               placeholder="At least 8 characters"
               value={newPassword}
               onChangeText={setNewPassword}
-              secureTextEntry
+              secureTextEntry={!showNewPassword}
               autoCapitalize="none"
+              rightSlot={
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    showNewPassword ? "Hide new password" : "Show new password"
+                  }
+                  onPress={() => setShowNewPassword((prev) => !prev)}
+                  hitSlop={8}
+                  style={styles.eyeButton}
+                >
+                  {showNewPassword ? (
+                    <EyeOff color={palette.teal} size={18} />
+                  ) : (
+                    <Eye color={palette.muted} size={18} />
+                  )}
+                </Pressable>
+              }
             />
             <FormField
               label="Confirm new password"
               placeholder="Re-enter new password"
               value={confirmPassword}
               onChangeText={setConfirmPassword}
-              secureTextEntry
+              secureTextEntry={!showNewPassword}
               autoCapitalize="none"
             />
             {passwordError ? (
@@ -369,6 +387,13 @@ const styles = StyleSheet.create({
   },
   passwordGroup: {
     gap: 12,
+  },
+  eyeButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
   },
   privacyBox: {
     flexDirection: "row",
