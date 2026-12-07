@@ -29,4 +29,5 @@ jobs:
       - name: Type-check mobile and API
         run: npm run typecheck
       - name: Export responsive web build
-        run: npx expo export --platform web --project-dir apps/mobile --output-dir web-build
+        working-directory: apps/mobile
+        run: npx expo export --platform web --output-dir ../../web-build
