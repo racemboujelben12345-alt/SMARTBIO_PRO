@@ -1,8 +1,10 @@
 import Constants from "expo-constants";
+import { Platform } from "react-native";
 
 const configured = process.env.EXPO_PUBLIC_API_URL;
 const extra = Constants.expoConfig?.extra as { apiUrl?: string } | undefined;
-export const API_BASE_URL = (configured || extra?.apiUrl || "http://localhost:4000").replace(/\/$/, "");
+const localHost = Platform.OS === "android" ? "http://10.0.2.2:4000" : "http://localhost:4000";
+export const API_BASE_URL = (configured || extra?.apiUrl || localHost).replace(/\/$/, "");
 
 export type ResearchOverview = {
   status: "available" | "not_configured";
