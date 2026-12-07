@@ -134,8 +134,8 @@ def _write(path, array):
 def test_extract_dataset_quality_gated_records_pass_and_fail(tmp_path):
     good = tmp_path / "good.png"
     bad = tmp_path / "bad.png"
-    _write(good, rgb(120, (40, 40, 3)))
-    clipped = rgb(120, (40, 40, 3))
+    _write(good, rgb(120, (50, 50, 3)))
+    clipped = rgb(120, (50, 50, 3))
     clipped[:30] = 255
     _write(bad, clipped)
     meta = pd.DataFrame([
@@ -175,7 +175,7 @@ def test_calibration_id_without_gains_rejected():
 
 def _calibration_meta(tmp_path, **overrides):
     image = tmp_path / "roi.png"
-    _write(image, rgb(120, (40, 40, 3)))
+    _write(image, rgb(120, (50, 50, 3)))
     row = {"image_path": str(image), "biomarker": "bilirubin", "roi_type": "sternum",
            "roi_x0": 0, "roi_y0": 0, "roi_x1": 40, "roi_y1": 40,
            "calibration_id": None, "calibration_gain_r": None,
@@ -227,3 +227,155 @@ def test_extract_dataset_invalid_gains_fail_closed(tmp_path):
                             calibration_gain_g=-1.0, calibration_gain_b=1.0)
     assert out["quality_status"] == "FAIL"
     assert "channel_gains" in out["feature_error"]
+
+
+# --- E: one ROI geometry contract on every path, quality-gated included ---
+
+from smartbio.features import (  # noqa: E402
+    QUANTITATIVE_FEATURE_COLUMNS,
+    QualityGateFailure,
+    roi_from_metadata,
+)
+from smartbio.feature_contract import validate_feature_table  # noqa: E402
+from smartbio.roi import ROIBox, validate_roi_geometry  # noqa: E402
+
+
+def _gated_row(tmp_path, *, size=50, value=120, clip_rows=0, **roi):
+    image = rgb(value, (size, size, 3))
+    if clip_rows:
+        image[:clip_rows] = 255
+    path = tmp_path / "roi.png"
+    _write(path, image)
+    row = {"image_path": str(path), "biomarker": "bilirubin", "roi_type": "sternum",
+           "roi_x0": 0, "roi_y0": 0, "roi_x1": 40, "roi_y1": 40}
+    row.update(roi)
+    csv = tmp_path / "meta.csv"
+    pd.DataFrame([row]).to_csv(csv, index=False)
+    return csv
+
+
+@pytest.mark.parametrize("roi,reason", [
+    ({"roi_x1": 50, "roi_y1": 50}, "area fraction"),    # whole image: 100% > 95%
+    ({"roi_x1": 4, "roi_y1": 40}, "minimum allowed"),   # 4 px wide < 8 px
+])
+def test_quality_gated_path_applies_validate_roi_geometry(tmp_path, roi, reason):
+    """Before E these ROIs reached the quality gate with only bounds checks."""
+    out = extract_dataset(_gated_row(tmp_path, **roi), tmp_path / "f.csv",
+                          quality_gated=True).iloc[0]
+    assert out["quality_status"] == "FAIL"
+    assert reason in out["feature_error"]
+    for column in QUANTITATIVE_FEATURE_COLUMNS:
+        assert column not in out.index or pd.isna(out[column]), column
+
+
+def test_quality_gated_and_legacy_paths_reject_the_same_roi(tmp_path):
+    csv = _gated_row(tmp_path, roi_x1=50, roi_y1=50)
+    gated_out = extract_dataset(csv, tmp_path / "g.csv", quality_gated=True).iloc[0]
+    legacy_out = extract_dataset(csv, tmp_path / "l.csv").iloc[0]
+    assert gated_out["feature_error"] == legacy_out["feature_error"]
+    assert "area fraction" in gated_out["feature_error"]
+    with pytest.raises(ValueError, match="area fraction"):
+        validate_roi_geometry(ROIBox(0, 0, 50, 50), image_width=50, image_height=50)
+
+
+def test_roi_from_metadata_rejects_tiny_roi():
+    image = np.zeros((100, 100, 3), dtype=np.uint8)
+    row = pd.Series({"roi_x0": 0, "roi_y0": 0, "roi_x1": 5, "roi_y1": 50})
+    with pytest.raises(ValueError, match="minimum allowed geometry"):
+        roi_from_metadata(image, row)
+
+
+def test_roi_from_metadata_rejects_declared_size_mismatch():
+    image = np.zeros((100, 100, 3), dtype=np.uint8)
+    row = pd.Series({"roi_x0": 10, "roi_y0": 10, "roi_x1": 50, "roi_y1": 50,
+                     "image_width": 200, "image_height": 100})
+    with pytest.raises(ValueError, match="does not match the decoded image size"):
+        roi_from_metadata(image, row)
+
+
+def test_roi_from_metadata_requires_both_declared_dimensions():
+    image = np.zeros((100, 100, 3), dtype=np.uint8)
+    row = pd.Series({"roi_x0": 10, "roi_y0": 10, "roi_x1": 50, "roi_y1": 50,
+                     "image_width": 100})
+    with pytest.raises(ValueError, match="declared together"):
+        roi_from_metadata(image, row)
+
+
+def test_roi_from_metadata_accepts_matching_declared_size():
+    image = np.zeros((80, 100, 3), dtype=np.uint8)
+    row = pd.Series({"roi_x0": 10, "roi_y0": 10, "roi_x1": 50, "roi_y1": 50,
+                     "image_width": 100.0, "image_height": 80.0})
+    assert roi_from_metadata(image, row).shape == (40, 40, 3)
+
+
+# --- F: FAIL ROIs keep diagnostics, never quantitative features ---
+
+def test_failed_roi_raises_quality_gate_failure_with_diagnostics():
+    image = rgb()
+    image[:10] = 255
+    with pytest.raises(QualityGateFailure) as info:
+        gated(image, channel_gains=[1.0, 1.0, 1.0], calibration_id="cal-v1")
+    diag = info.value.diagnostics
+    assert diag["quality_status"] == "FAIL"
+    assert diag["valid_fraction"] == pytest.approx(6 / 16)
+    assert diag["saturation_fraction"] == pytest.approx(10 / 16)
+    assert diag["n_valid_pixels"] == 6 * 16
+    assert diag["calibration_id"] == "cal-v1"
+    assert diag["calibration_status"] == "calibrated"
+    assert diag["biomarker"] == "bilirubin" and diag["roi_type"] == "forehead"
+    assert not set(diag) & set(QUANTITATIVE_FEATURE_COLUMNS)
+
+
+def test_fully_saturated_roi_reports_zero_valid_pixels():
+    with pytest.raises(QualityGateFailure) as info:
+        gated(rgb(255))
+    assert info.value.diagnostics["n_valid_pixels"] == 0
+    assert info.value.diagnostics["valid_fraction"] == 0.0
+
+
+def test_extract_dataset_keeps_fail_diagnostics_without_features(tmp_path):
+    csv = _gated_row(tmp_path, clip_rows=30)  # 30 of 40 ROI rows clipped
+    out = extract_dataset(csv, tmp_path / "f.csv", quality_gated=True).iloc[0]
+    assert out["quality_status"] == "FAIL"
+    assert "quality control" in out["feature_error"]
+    assert out["valid_fraction"] == pytest.approx(0.25)
+    assert out["saturation_fraction"] == pytest.approx(0.75)
+    assert out["n_valid_pixels"] == 10 * 40
+    assert out["calibration_status"] == "uncalibrated"
+    for column in QUANTITATIVE_FEATURE_COLUMNS:
+        assert column not in out.index or pd.isna(out[column]), column
+
+    written = pd.read_csv(tmp_path / "f.csv").iloc[0]
+    assert written["valid_fraction"] == pytest.approx(0.25)
+    assert written["quality_status"] == "FAIL"
+
+
+def test_extract_dataset_blanks_stale_features_on_failed_roi(tmp_path):
+    csv = _gated_row(tmp_path, clip_rows=30)
+    meta = pd.read_csv(csv)
+    meta["linear_r_mean"] = 0.5   # stale value from an earlier run
+    meta["r_over_g"] = 1.2
+    meta.to_csv(csv, index=False)
+    out = extract_dataset(csv, tmp_path / "f.csv", quality_gated=True).iloc[0]
+    assert out["quality_status"] == "FAIL"
+    assert pd.isna(out["linear_r_mean"]) and pd.isna(out["r_over_g"])
+
+
+def test_non_qc_failure_carries_no_fabricated_diagnostics(tmp_path):
+    csv = _gated_row(tmp_path, roi_x1=50, roi_y1=50)  # geometry failure
+    out = extract_dataset(csv, tmp_path / "f.csv", quality_gated=True).iloc[0]
+    assert out["quality_status"] == "FAIL"
+    assert "valid_fraction" not in out.index or pd.isna(out["valid_fraction"])
+
+
+@pytest.mark.parametrize("column", ["valid_fraction", "saturation_fraction", "n_valid_pixels"])
+def test_fail_diagnostics_are_never_accepted_as_model_features(tmp_path, column):
+    good = tmp_path / "good"
+    bad = tmp_path / "bad"
+    good.mkdir(), bad.mkdir()
+    ok = extract_dataset(_gated_row(good), good / "f.csv", quality_gated=True)
+    failed = extract_dataset(_gated_row(bad, clip_rows=30), bad / "f.csv", quality_gated=True)
+    table = pd.concat([ok, failed], ignore_index=True)
+    errors = validate_feature_table({"train": table}, [column, "linear_r_mean"])
+    assert any("Forbidden model input" in e and column in e for e in errors)
+    assert any("did not pass optical quality control" in e for e in errors)

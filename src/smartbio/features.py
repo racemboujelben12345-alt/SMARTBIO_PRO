@@ -9,7 +9,12 @@ import pandas as pd
 
 from .biophysics import chromaticity, relative_optical_density, srgb_to_linear
 from .optical_pipeline import OpticalPreprocessConfig, preprocess_roi
-from .roi import roi_box_from_values, validate_roi_type
+from .roi import (
+    image_dimensions_from_values,
+    roi_box_from_values,
+    validate_roi_geometry,
+    validate_roi_type,
+)
 from .schema import read_canonical_csv
 
 
@@ -106,6 +111,30 @@ GATED_PROVENANCE_FIELDS = (
     "n_valid_pixels",
 )
 
+# Every quantitative feature column either feature extractor can emit. A row
+# that failed the quality gate must never carry a value in any of them.
+QUANTITATIVE_FEATURE_COLUMNS = (
+    "linear_r_mean", "linear_g_mean", "linear_b_mean", "linear_total_mean",
+    "linear_r_std", "linear_g_std", "linear_b_std",
+    "chrom_r_mean", "chrom_g_mean", "chrom_b_mean",
+    "r_over_g", "r_over_b", "g_over_b",
+    "relative_od_r_mean", "relative_od_g_mean", "relative_od_b_mean",
+)
+
+
+class QualityGateFailure(ValueError):
+    """An ROI failed optical quality control.
+
+    ``diagnostics`` keeps the QC measurements of the failed ROI (quality
+    status, valid/saturation fractions, valid-pixel count, calibration
+    provenance) for audit. They are diagnostics only: no quantitative feature
+    is ever computed for, or attached to, a failed ROI.
+    """
+
+    def __init__(self, message: str, diagnostics: dict[str, object]):
+        super().__init__(message)
+        self.diagnostics = dict(diagnostics)
+
 
 def _features_from_linear_pixels(values: np.ndarray, config: FeatureConfig) -> dict[str, float]:
     """Compute ROI features from an Nx3 array of valid linear-RGB pixels."""
@@ -190,19 +219,6 @@ def extract_quality_gated_features(
         channel_gains=channel_gains,
         calibration_id=calibration_id,
     )
-    if result.quality_status != "PASS":
-        raise ValueError(
-            "ROI failed optical quality control "
-            f"(valid_fraction={result.valid_fraction:.3f}); no features extracted."
-        )
-    if not np.any(result.valid_mask):
-        raise ValueError("ROI has no valid pixels; no features extracted.")
-
-    values = result.linear_rgb[result.valid_mask]
-    features = _features_from_linear_pixels(values, config)
-    if not np.isfinite(list(features.values())).all():
-        raise ValueError("Feature extraction produced non-finite values.")
-
     provenance = {
         "biomarker": biomarker_key,
         "roi_type": roi_key,
@@ -211,8 +227,24 @@ def extract_quality_gated_features(
         "calibration_status": "calibrated" if channel_gains is not None else "uncalibrated",
         "valid_fraction": result.valid_fraction,
         "saturation_fraction": result.saturation_fraction,
-        "n_valid_pixels": int(values.shape[0]),
+        "n_valid_pixels": int(np.count_nonzero(result.valid_mask)),
     }
+    if result.quality_status != "PASS":
+        raise QualityGateFailure(
+            "ROI failed optical quality control "
+            f"(valid_fraction={result.valid_fraction:.3f}); no features extracted.",
+            {**provenance, "quality_status": "FAIL"},
+        )
+    if provenance["n_valid_pixels"] == 0:
+        raise QualityGateFailure(
+            "ROI has no valid pixels; no features extracted.",
+            {**provenance, "quality_status": "FAIL"},
+        )
+
+    values = result.linear_rgb[result.valid_mask]
+    features = _features_from_linear_pixels(values, config)
+    if not np.isfinite(list(features.values())).all():
+        raise ValueError("Feature extraction produced non-finite values.")
     return {**provenance, **features}
 
 
@@ -233,12 +265,35 @@ def center_roi(image, fraction=0.60):
     return image[y:y + rh, x:x + rw]
 
 
+def _declared_dimensions(row):
+    """Return metadata image dimensions, or None when neither is declared."""
+    keys = ("image_width", "image_height")
+    present = [k for k in keys if k in row.index and pd.notna(row[k])]
+    if not present:
+        return None
+    if len(present) != len(keys):
+        raise ValueError("image_width and image_height must be declared together.")
+    return image_dimensions_from_values(row["image_width"], row["image_height"])
+
+
 def roi_from_metadata(image, row):
+    """Crop the metadata ROI after the shared ROI geometry contract.
+
+    Uses the same ``validate_roi_geometry`` as the validator, intake, benchmark
+    gate, quantitative runner and quality-check CLI, against the decoded image
+    size. Declared image dimensions must match the decoded image.
+    """
     keys = ("roi_x0", "roi_y0", "roi_x1", "roi_y1")
     if all(k in row.index and pd.notna(row[k]) for k in keys):
         box = roi_box_from_values(*(row[k] for k in keys))
         h, w = image.shape[:2]
-        box.validate(w, h)
+        declared = _declared_dimensions(row)
+        if declared is not None and declared != (w, h):
+            raise ValueError(
+                f"Declared image size {declared[0]}x{declared[1]} does not match "
+                f"the decoded image size {w}x{h}."
+            )
+        validate_roi_geometry(box, image_width=w, image_height=h)
         return image[box.y0:box.y1, box.x0:box.x1].copy()
     if "roi_type" in row.index and pd.notna(row.get("roi_type")):
         raise ValueError("roi_type is specified but ROI coordinates are missing; refusing to use a center ROI.")
@@ -313,6 +368,13 @@ def extract_dataset(metadata_csv, output_csv, *, require_explicit_roi=True,
         except Exception as exc:
             item["feature_error"] = str(exc)
             if quality_gated:
+                # Keep the QC measurements of a failed ROI for audit, but never
+                # a quantitative feature value, even one carried in the input.
+                if isinstance(exc, QualityGateFailure):
+                    item.update(exc.diagnostics)
+                for column in QUANTITATIVE_FEATURE_COLUMNS:
+                    if column in item:
+                        item[column] = np.nan
                 item["quality_status"] = "FAIL"
         rows.append(item)
     out = pd.DataFrame(rows)
