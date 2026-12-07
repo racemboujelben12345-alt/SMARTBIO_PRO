@@ -6,9 +6,11 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { SmartBioEmblem } from "../src/components/SmartBioMotif";
 import { AuthProvider, useAuth } from "../src/context/AuthContext";
 import { palette } from "../src/theme/tokens";
+import { LanguageProvider, useLanguage } from "../src/i18n/LanguageContext";
 
 function AuthNavigatorGate() {
   const { initializing, session } = useAuth();
+  const { t } = useLanguage();
   const segments = useSegments();
   const router = useRouter();
 
@@ -30,7 +32,7 @@ function AuthNavigatorGate() {
       <View style={styles.splash}>
         <SmartBioEmblem size={44} />
         <ActivityIndicator size="small" color={palette.teal} />
-        <Text style={styles.splashText}>Opening your SMARTBIO workspace…</Text>
+        <Text style={styles.splashText}>{t("Opening your SMARTBIO workspace…")}</Text>
       </View>
     );
   }
@@ -48,10 +50,12 @@ function AuthNavigatorGate() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <StatusBar style="dark" />
-        <AuthNavigatorGate />
-      </AuthProvider>
+      <LanguageProvider>
+        <AuthProvider>
+          <StatusBar style="dark" />
+          <AuthNavigatorGate />
+        </AuthProvider>
+      </LanguageProvider>
     </SafeAreaProvider>
   );
 }
