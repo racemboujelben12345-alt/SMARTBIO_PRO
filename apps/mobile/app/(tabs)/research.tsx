@@ -92,7 +92,7 @@ export default function ResearchScreen() {
     if (!session?.access_token) {
       setOverview(null);
       setPipeline(null);
-      setApiError("Sign in to inspect local research files from the API.");
+      setApiError(t("Sign in to inspect local research files from the API."));
       setLoadingApi(false);
       return;
     }
@@ -110,7 +110,7 @@ export default function ResearchScreen() {
       setApiError(
         error instanceof Error
           ? error.message
-          : "The local research server is not currently reachable.",
+          : t("The local research server is not currently reachable."),
       );
     } finally {
       setLoadingApi(false);
@@ -134,7 +134,7 @@ export default function ResearchScreen() {
       setSessionsError(
         error instanceof Error
           ? error.message
-          : "Could not load your saved capture records.",
+          : t("Could not load your saved capture records."),
       );
     } finally {
       setLoadingSessions(false);
@@ -164,7 +164,7 @@ export default function ResearchScreen() {
       setConfirmDeleteId(null);
     } catch (error) {
       setSessionsError(
-        error instanceof Error ? error.message : "Could not remove record.",
+        error instanceof Error ? t(error.message) : t("Could not remove record."),
       );
     } finally {
       setDeletingId(null);
@@ -382,7 +382,7 @@ export default function ResearchScreen() {
             title={t("No local report files found")}
             message={
               overview?.message ||
-              "When you run experiments in the Python research package, summary file counts appear here without exposing patient records."
+              t("When you run experiments in the Python research package, summary file counts appear here without exposing patient records.")
             }
           />
         )}
