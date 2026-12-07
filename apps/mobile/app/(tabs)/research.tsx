@@ -211,7 +211,7 @@ export default function ResearchScreen() {
                     <Text style={styles.itemTitle}>{item.label}</Text>
                     <Text style={styles.itemBody}>{item.detail}</Text>
                   </View>
-                  <StatusPill label={pill.label} tone={pill.tone} />
+                  <StatusPill label={t(pill.label)} tone={pill.tone} />
                 </View>
               </Fragment>
             );
@@ -226,7 +226,7 @@ export default function ResearchScreen() {
               {t("Your recorded captures")}
             </SectionTitle>
           </View>
-          <StatusPill label={`${sessions.length} saved`} tone="teal" />
+          <StatusPill label={t("{{count}} saved").replace("{{count}}", String(sessions.length))} tone="teal" />
         </View>
 
         {sessionsError ? (
@@ -262,8 +262,8 @@ export default function ResearchScreen() {
                     <View style={styles.sessionTop}>
                       <Text style={styles.itemTitle}>
                         {item.biomarkerBranch === "hemoglobin"
-                          ? "Hemoglobin"
-                          : "Bilirubin"}{" "}
+                          ? t("Hemoglobin")
+                          : t("Bilirubin")}{" "}
                         · {formatAnatomicalSite(item.anatomicalSite)}
                       </Text>
                       <StatusPill
