@@ -12,8 +12,9 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from .patient_aggregation import aggregate_by_patient
 from .regression import regression_metrics
-from .uncertainty import interval_metrics
+from .uncertainty import ConformalIntervalModel, interval_metrics, predict_interval
 
 
 @dataclass(frozen=True)
@@ -74,17 +75,40 @@ def evaluate_frozen_external(
     y_true,
     y_pred,
     *,
+    patient_ids,
     model: str,
-    lower=None,
-    upper=None,
-) -> dict[str, float | int | str]:
-    """Score frozen predictions; this function never fits or calibrates."""
-    metrics = regression_metrics(y_true, y_pred)
-    result: dict[str, float | int | str] = {"model": str(model), **metrics, "n": int(len(np.asarray(y_true).reshape(-1)))}
+    interval_model: ConformalIntervalModel | None = None,
+) -> dict[str, object]:
+    """Score frozen predictions per patient; this function never fits or calibrates.
 
-    if lower is not None or upper is not None:
-        if lower is None or upper is None:
-            raise ValueError("Both lower and upper are required for interval evaluation.")
-        result.update(interval_metrics(y_true, lower, upper))
+    Image-level predictions are reduced to one prediction per patient (mean of
+    the patient's image predictions); every reported metric counts each
+    patient once. Image-level metrics are returned separately as diagnostics.
+
+    Intervals come only from a conformal model frozen on the development
+    calibration partition, applied to each patient's prediction. Image-level
+    interval bounds are not accepted: averaging bounds is not a defined
+    patient-level interval.
+    """
+    patients = aggregate_by_patient(y_true, y_pred, patient_ids)
+    metrics = regression_metrics(patients.y_true, patients.y_pred)
+    result: dict[str, object] = {
+        "model": str(model),
+        **metrics,
+        "n": patients.n_patients,
+        "n_images": int(patients.n_images.sum()),
+        "analysis_unit": "patient",
+        "aggregation_rule": patients.rule,
+        "image_level_diagnostics": regression_metrics(y_true, y_pred),
+    }
+
+    if interval_model is not None:
+        if not isinstance(interval_model, ConformalIntervalModel):
+            raise ValueError("interval_model must be a frozen ConformalIntervalModel.")
+        lower, upper = predict_interval(patients.y_pred, interval_model)
+        intervals = interval_metrics(patients.y_true, lower, upper)
+        intervals.pop("n")
+        result.update(intervals)
+        result["conformal_alpha"] = float(interval_model.alpha)
 
     return result
