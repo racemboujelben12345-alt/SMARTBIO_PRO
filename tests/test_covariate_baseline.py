@@ -376,3 +376,73 @@ def test_cli_baseline_options_are_mutually_exclusive(tmp_path, monkeypatch):
                                                "--intercept-only-baseline"))
     with pytest.raises(SystemExit):
         cli.main()
+
+
+# --- hardening (F1-F4) ---------------------------------------------------------------
+
+@pytest.mark.parametrize("columns, provenance, message", [
+    (("cov_age",), (("cov_age", ""),), "non-empty text"),
+    (("cov_age",), (("cov_age", "   "),), "non-empty text"),
+    (("cov_age",), (("other", "x"),), "exactly the declared"),
+    (("cov_age",), (), "exactly the declared"),
+    (("cov_age",), (("cov_age", "x"), ("cov_age", "y")), "exactly the declared"),
+    ((), (("cov_age", "x"),), "exactly the declared"),
+    ((" cov_age",), ((" cov_age", "x"),), "trimmed"),
+    (("cov_age", "COV_AGE"), (("cov_age", "x"), ("COV_AGE", "y")), "unique"),
+    ("cov_age", (("cov_age", "x"),), "list or tuple"),
+    (("cov_age",), {"cov_age": "x"}, "pairs"),
+    (("cov_age",), (("cov_age",),), "pairs"),
+    (("cov_age",), (("cov_age", None),), "non-empty text"),
+])
+def test_spec_validates_itself_whatever_its_origin(columns, provenance, message):
+    with pytest.raises(ValueError, match=message):
+        CovariateBaselineSpec(columns, provenance)
+
+
+def test_spec_normalizes_order_and_whitespace():
+    spec = CovariateBaselineSpec(["b", "a"], [("a", " x "), ("b", "y")])
+    assert spec.covariate_columns == ("b", "a")
+    assert spec.provenance == (("b", "y"), ("a", "x"))
+
+
+def test_core_api_refuses_a_duck_typed_spec(tmp_path, no_fit):
+    class Fake:
+        covariate_columns = ("cov_age",)
+        provenance = ()
+    frames = {name: _rows(tmp_path, *span) for name, span in SPLITS.items()}
+    with pytest.raises(ValueError, match="must be a CovariateBaselineSpec"):
+        se.run_scientific_experiment(frames["train"], frames["calibration"], frames["test"],
+                                     config=_config(covariate_columns=("cov_age",)),
+                                     n_bootstrap=200, n_permutations=200, covariate_baseline=Fake())
+
+
+def test_core_api_baseline_is_marked_not_freeze_verified(tmp_path):
+    frames = {name: _rows(tmp_path, *span) for name, span in SPLITS.items()}
+    spec = CovariateBaselineSpec(("cov_age",), (("cov_age", "documented"),))
+    report = se.run_scientific_experiment(frames["train"], frames["calibration"], frames["test"],
+                                          config=_config(covariate_columns=("cov_age",)),
+                                          n_bootstrap=200, n_permutations=200,
+                                          covariate_baseline=spec)
+    assert report.freeze_verified is False
+    assert report.covariate_baseline["freeze_verified"] is False
+
+
+def test_frozen_baseline_block_carries_freeze_verified(tmp_path):
+    report = _run(*_frozen(tmp_path)[:3])
+    assert report.covariate_baseline["freeze_verified"] is True
+    assert report.to_dict()["covariate_baseline"]["freeze_verified"] is True
+
+
+def test_baseline_uncertainty_has_the_optical_fields(tmp_path):
+    report = _run(*_frozen(tmp_path)[:3])
+    assert set(report.uncertainty) == set(report.covariate_baseline["uncertainty"])
+    assert report.covariate_baseline["uncertainty"]["calibration_rmse"] >= 0
+
+
+def test_intercept_only_is_the_mean_over_training_images():
+    from smartbio.covariate_baseline import make_covariate_model
+    spec = CovariateBaselineSpec((), ())
+    _, model = make_covariate_model(spec, "ridge", {})
+    train = pd.DataFrame({"target_value": [1.0, 1.0, 1.0, 5.0]})  # patient A x3, patient B x1
+    model.fit(covariate_matrix(train, spec), train["target_value"])
+    assert model.predict(covariate_matrix(train.iloc[:1], spec))[0] == pytest.approx(2.0)
