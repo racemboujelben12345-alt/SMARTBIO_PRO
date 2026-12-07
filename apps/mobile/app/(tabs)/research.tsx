@@ -264,7 +264,7 @@ export default function ResearchScreen() {
                         {item.biomarkerBranch === "hemoglobin"
                           ? t("Hemoglobin")
                           : t("Bilirubin")}{" "}
-                        · {formatAnatomicalSite(item.anatomicalSite)}
+                        · {t(formatAnatomicalSite(item.anatomicalSite))}
                       </Text>
                       <StatusPill
                         label={
@@ -277,7 +277,7 @@ export default function ResearchScreen() {
                     </View>
 
                     <Text style={styles.itemMeta}>
-                      {formatIllumination(item.illuminationCondition)} ·{" "}
+                      {t(formatIllumination(item.illuminationCondition))} ·{" "}
                       {new Date(item.createdAt).toLocaleString()}
                     </Text>
 
