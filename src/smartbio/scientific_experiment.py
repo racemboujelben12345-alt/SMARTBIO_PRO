@@ -19,6 +19,15 @@ from typing import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
+from .covariate_baseline import (
+    CovariateBaselineSpec,
+    covariate_matrix,
+    covariate_name_errors,
+    covariate_value_errors,
+    make_covariate_model,
+    paired_patient_comparison,
+    parse_covariate_baseline,
+)
 from .feature_contract import validate_feature_table
 from .frozen_protocol import PARTITIONS, validate_frozen_benchmark_record
 from .provenance_audit import audit_partition_image_content, audit_partitions
@@ -52,6 +61,9 @@ class ScientificExperimentConfig:
     alpha: float = 0.10
     max_interval_width: float | None = None
     random_seed: int = 42
+    # W3. None: no covariate-only baseline declared. (): intercept-only baseline.
+    # Otherwise the covariate columns, which must match the freeze record.
+    covariate_columns: tuple[str, ...] | None = None
 
     def __post_init__(self) -> None:
         if not str(self.dataset).strip() or not str(self.dataset_version).strip():
@@ -74,6 +86,20 @@ class ScientificExperimentConfig:
             raise ValueError("max_interval_width must be finite and > 0 when provided.")
         if self.random_seed < 0:
             raise ValueError("random_seed must be non-negative.")
+        if self.covariate_columns is not None:
+            columns = tuple(self.covariate_columns)
+            if not all(isinstance(c, str) and c.strip() for c in columns):
+                raise ValueError("covariate_columns must be non-empty strings.")
+            lowered = [c.strip().lower() for c in columns]
+            if len(set(lowered)) != len(lowered):
+                raise ValueError("covariate_columns must be unique.")
+            optical = {c.strip().lower() for c in self.feature_columns}
+            shared = sorted(c for c in columns if c.strip().lower() in optical)
+            if shared:
+                raise ValueError(
+                    f"covariate_columns must not include optical feature columns: {shared}"
+                )
+            object.__setattr__(self, "covariate_columns", columns)
 
 
 @dataclass(frozen=True)
@@ -103,6 +129,8 @@ class ScientificExperimentReport:
     n_calibration_patients: int = 0
     analysis_unit: str = "patient"
     image_level_diagnostics: dict[str, float] | None = None
+    # W3: covariate-only baseline on the same partitions; None when not declared.
+    covariate_baseline: dict[str, object] | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -126,6 +154,13 @@ class ScientificExperimentReport:
             "image_level_diagnostics": self.image_level_diagnostics,
             "freeze_verified": self.freeze_verified,
             "image_content_check": self.image_content_check,
+            "covariate_baseline": self.covariate_baseline or {
+                "status": "not_declared",
+                "note": (
+                    "No covariate-only baseline was declared in the freeze record; "
+                    "this report cannot show what the optical features add beyond covariates."
+                ),
+            },
         }
 
 
@@ -160,11 +195,15 @@ def run_scientific_experiment(
     config: ScientificExperimentConfig,
     n_bootstrap: int = 2000,
     n_permutations: int = 2000,
+    covariate_baseline: CovariateBaselineSpec | None = None,
 ) -> ScientificExperimentReport:
     """Fit on development data, calibrate uncertainty once, and evaluate frozen test.
 
     No feature selection, model selection, calibration, or threshold tuning is
-    performed on the frozen test partition.
+    performed on the frozen test partition. When a covariate-only baseline is
+    declared (``config.covariate_columns`` plus its ``covariate_baseline`` spec),
+    it is checked before any model is fitted and evaluated with the same
+    partitions, model family, seed and patient-level protocol.
     """
     partitions = {"train": train, "calibration": calibration, "test": test}
     for name, frame in partitions.items():
@@ -225,6 +264,8 @@ def run_scientific_experiment(
             f"{minimum_calibration_size(config.alpha)} patients."
         )
 
+    _check_covariate_baseline(partitions, config, covariate_baseline)
+
     models = make_baselines(random_state=config.random_seed)
     if config.model not in models:
         raise ValueError(f"Unknown baseline model: {config.model}")
@@ -278,6 +319,13 @@ def run_scientific_experiment(
     else:
         abstained = int(np.sum((upper - lower) > config.max_interval_width))
 
+    baseline_report = None
+    if covariate_baseline is not None:
+        baseline_report = _evaluate_covariate_baseline(
+            partitions, config, covariate_baseline, pred_test,
+            n_bootstrap=n_bootstrap, n_permutations=n_permutations,
+        )
+
     return ScientificExperimentReport(
         manifest_hash=evaluation.manifest_hash,
         dataset=config.dataset,
@@ -304,7 +352,113 @@ def run_scientific_experiment(
         n_calibration_patients=n_calibration_patients,
         image_level_diagnostics=evaluation.benchmark.benchmark.image_level_diagnostics,
         max_interval_width=config.max_interval_width,
+        covariate_baseline=baseline_report,
     )
+
+
+def _check_covariate_baseline(
+    partitions: Mapping[str, pd.DataFrame],
+    config: ScientificExperimentConfig,
+    spec: CovariateBaselineSpec | None,
+) -> None:
+    """Refuse an undeclared, mismatched or leaky covariate baseline before any fit."""
+    if spec is None and config.covariate_columns is None:
+        return
+    if spec is None:
+        raise ValueError(
+            "Covariate baseline declared in the configuration without a freeze-record "
+            "declaration (covariate_baseline with provenance)."
+        )
+    if config.covariate_columns is None or tuple(config.covariate_columns) != spec.covariate_columns:
+        raise ValueError("Covariate baseline columns differ between configuration and declaration.")
+    errors = covariate_name_errors(spec.covariate_columns, config.feature_columns)
+    if not errors:
+        errors = covariate_value_errors(partitions, spec.covariate_columns)
+    if errors:
+        raise ValueError("Covariate baseline refused before model fitting: " + "; ".join(errors))
+
+
+def _evaluate_covariate_baseline(
+    partitions: Mapping[str, pd.DataFrame],
+    config: ScientificExperimentConfig,
+    spec: CovariateBaselineSpec,
+    optical_pred_test: np.ndarray,
+    *,
+    n_bootstrap: int,
+    n_permutations: int,
+) -> dict[str, object]:
+    """Fit and evaluate the covariate-only baseline exactly like the optical model."""
+    train, calibration, test = (partitions[n] for n in ("train", "calibration", "test"))
+    label, model = make_covariate_model(
+        spec, config.model, make_baselines(random_state=config.random_seed)
+    )
+    model.fit(covariate_matrix(train, spec), train["target_value"].to_numpy(dtype=float))
+    pred_cal = np.asarray(model.predict(covariate_matrix(calibration, spec)), dtype=float)
+    pred_test = np.asarray(model.predict(covariate_matrix(test, spec)), dtype=float)
+
+    y_cal = calibration["target_value"].to_numpy(dtype=float)
+    y_test = test["target_value"].to_numpy(dtype=float)
+    cal_patients = aggregate_by_patient(y_cal, pred_cal, calibration["patient_id"].to_numpy())
+    test_patients = aggregate_by_patient(y_test, pred_test, test["patient_id"].to_numpy())
+    conformal = fit_split_conformal(cal_patients.y_true, cal_patients.y_pred, alpha=config.alpha)
+    lower, upper = predict_interval(test_patients.y_pred, conformal)
+
+    feature_set = (
+        "covariates:" + ",".join(spec.covariate_columns) if spec.covariate_columns
+        else "covariates:intercept-only"
+    )
+    evaluation = run_quantitative_experiment(
+        test,
+        pred_test,
+        dataset=config.dataset,
+        dataset_version=config.dataset_version,
+        split_protocol=config.split_protocol,
+        feature_set=feature_set,
+        model=label,
+        calibration_id=config.calibration_id,
+        uncertainty_id=f"split-conformal-alpha-{config.alpha:g}",
+        expected_biomarker=config.biomarker,
+        expected_unit=config.unit,
+        development_frame=train,
+        calibration_frame=calibration,
+        n_bootstrap=n_bootstrap,
+        n_permutations=n_permutations,
+        random_seed=config.random_seed,
+    )
+    if not evaluation.passed or evaluation.benchmark is None:
+        raise ValueError(
+            "Covariate baseline benchmark gate failed: " + "; ".join(evaluation.preflight_errors)
+        )
+    benchmark = evaluation.benchmark.benchmark
+    if config.max_interval_width is None:
+        abstained = 0
+    else:
+        abstained = int(np.sum((upper - lower) > config.max_interval_width))
+    return {
+        "status": "evaluated",
+        "intercept_only": spec.intercept_only,
+        "covariate_columns": list(spec.covariate_columns),
+        "covariate_provenance": spec.provenance_dict(),
+        "provenance_verified_by_software": False,
+        "model": label,
+        "manifest_hash": evaluation.manifest_hash,
+        "n_test_patients": int(benchmark.n_patients),
+        "test_metrics": dict(benchmark.metrics),
+        "cluster_ci": benchmark.cluster_ci,
+        "uncertainty": {
+            **interval_metrics(test_patients.y_true, lower, upper),
+            "conformal_alpha": float(conformal.alpha),
+            "conformal_quantile": float(conformal.quantile),
+            "calibration_n": int(conformal.n_calibration),
+            "unit": "patient",
+            "aggregation_rule": cal_patients.rule,
+        },
+        "abstained_test": abstained,
+        "paired_comparison": paired_patient_comparison(
+            y_test, optical_pred_test, pred_test, test["patient_id"].to_numpy(),
+            n_bootstrap=n_bootstrap, random_seed=config.random_seed,
+        ),
+    }
 
 
 PARTITION_HASH_FIELDS = {
@@ -360,6 +514,16 @@ def _freeze_record_config_errors(
                                  rel_tol=0, abs_tol=1e-12):
             errors.append("max_interval_width differs from the freeze record.")
 
+    try:
+        spec = parse_covariate_baseline(record)
+    except ValueError as exc:
+        errors.append(str(exc))
+    else:
+        declared = None if spec is None else spec.covariate_columns
+        configured = None if config.covariate_columns is None else tuple(config.covariate_columns)
+        if declared != configured:
+            errors.append("covariate baseline differs from the freeze record's covariate_baseline.")
+
     seed = record.get("random_seed")
     if isinstance(seed, bool) or not isinstance(seed, numbers.Integral) or int(seed) != config.random_seed:
         errors.append("random_seed differs from the freeze record.")
@@ -395,6 +559,8 @@ def run_frozen_scientific_experiment(
     2. the experiment configuration must equal the frozen one;
     3. each partition is parsed from the exact bytes whose SHA-256 was frozen;
     4. every image file is hashed: no content may cross partitions or patients.
+    A covariate-only baseline runs only if the record declares it
+    (``covariate_baseline``) and the configuration names the same covariates.
     Then the regular experiment gates (feature contract, quantitative preflight,
     identity overlap) run as usual.
     """
@@ -426,5 +592,6 @@ def run_frozen_scientific_experiment(
         config=config,
         n_bootstrap=n_bootstrap,
         n_permutations=n_permutations,
+        covariate_baseline=parse_covariate_baseline(record),
     )
     return replace(report, freeze_verified=True, image_content_check=image_check)

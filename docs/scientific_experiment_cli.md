@@ -33,7 +33,9 @@ The CLI runs only through `run_frozen_scientific_experiment`
    `ordered_feature_columns` (same names, same order), `--model` =
    `model_and_hyperparameters.model`, `--alpha` = `uncertainty_configuration.alpha`,
    `--max-interval-width` = `uncertainty_configuration.max_interval_width`
-   (both absent or equal) and `--seed` = `random_seed`;
+   (both absent or equal), `--seed` = `random_seed`, and `--covariates` /
+   `--intercept-only-baseline` = `covariate_baseline.covariate_columns` (both
+   absent, or the same names in the same order);
 3. parses each partition from the exact bytes whose SHA-256 is in the freeze record,
    so a file changed after the audit is refused;
 4. requires `image_path` in every partition, hashes every image file, and stops if an
@@ -46,6 +48,16 @@ The report records `freeze_verified: true` and an `image_content_check` summary
 (counts and one SHA-256 over the sorted image-ID/content-hash pairs; no patient IDs,
 no per-image hashes). A report from the Python core `run_scientific_experiment`,
 which skips these checks, carries `freeze_verified: false`.
+
+### Covariate-only baseline (W3)
+
+When the freeze record declares `covariate_baseline`, a covariate-only model
+is fitted on the same partitions with the same model family, seed and
+patient-level protocol, and reported in `covariate_baseline` with a
+patient-level paired comparison to the optical model. Forbidden, non-numeric,
+patient-varying or target-copy covariates are refused before any model is
+fitted. Without a declaration the report says `"status": "not_declared"`. See
+`docs/COVARIATE_ONLY_BASELINE.md`.
 
 ### Feature-table contract (checked before any model is built)
 
