@@ -113,17 +113,20 @@ def test_original_files_are_never_modified_or_deleted(tmp_path, monkeypatch):
     assert len(read_canonical_csv(csv)) == 40  # canonical input untouched
 
 
-# --- 3. duplicates within one patient are not excluded ----------------------------
+# --- 3. duplicates within one patient are not manifest exclusions ----------------
 
-def test_within_patient_duplicates_are_kept(tmp_path, monkeypatch):
+def test_within_patient_duplicates_are_deduplicated_not_excluded(tmp_path, monkeypatch):
     csv, rows = _dataset(tmp_path, same_content=[(0, 1), (4, 6)])  # (0,1) same patient
     manifest = _manifest(tmp_path, [_entry(_sha(tmp_path / "img_4.png"))])
     base = tmp_path / "s"
     _run_cli(monkeypatch, "split", "--metadata", str(csv), "--output", str(base),
              "--exclusions", str(manifest))
     kept = set(_split_ids(base)["image_path"])
-    assert {str(tmp_path / "img_0.png"), str(tmp_path / "img_1.png")} <= kept
-    assert len(kept) == len(rows) - 2
+    # The patient keeps one copy (smallest image_id); the manifest removes both
+    # cross-patient copies (rows 4 and 6).
+    assert str(tmp_path / "img_0.png") in kept
+    assert str(tmp_path / "img_1.png") not in kept
+    assert len(kept) == len(rows) - 3
 
 
 def test_manifest_entry_for_within_patient_duplicate_is_refused(tmp_path):

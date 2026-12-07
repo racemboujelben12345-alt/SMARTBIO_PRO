@@ -39,8 +39,8 @@ The CLI runs only through `run_frozen_scientific_experiment`
 4. requires `image_path` in every partition, hashes every image file, and stops if an
    image is missing or unreadable, if the same content appears in two partitions
    (whatever its path, patient or image ID), or if one content belongs to two
-   patients inside a partition. The same content repeated for one patient inside one
-   partition is allowed and counted.
+   patients inside a partition, or if the same content is repeated within one patient
+   (deduplicate upstream with `split --within-patient-duplicates`).
 
 The report records `freeze_verified: true` and an `image_content_check` summary
 (counts and one SHA-256 over the sorted image-ID/content-hash pairs; no patient IDs,

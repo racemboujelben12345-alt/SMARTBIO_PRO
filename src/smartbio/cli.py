@@ -32,7 +32,12 @@ from .roi import (
 )
 from .scientific_experiment import ScientificExperimentConfig, run_frozen_scientific_experiment
 from .frozen_protocol import validate_frozen_benchmark_record
-from .exclusions import draft_manifest, prepare_rows
+from .exclusions import (
+    apply_within_patient_policy,
+    draft_manifest,
+    prepare_rows,
+    within_patient_duplicate_patients,
+)
 from .output_policy import OutputPathError, validate_output_paths
 
 # Manifest CSVs: keep identity columns as exact strings (leading zeros).
@@ -102,6 +107,16 @@ def main():
     p.add_argument("--output", required=True, help=OUTPUT_HELP)
     p.add_argument("--exclusions", default=None,
                    help="Local exclusion manifest (SHA-256 based); validated against the files.")
+    p.add_argument(
+        "--within-patient-duplicates", default="deduplicate",
+        choices=["deduplicate", "exclude-patients"],
+        help=(
+            "Content repeated inside one patient. 'deduplicate' (primary analysis) keeps "
+            "one copy. 'exclude-patients' (sensitivity analysis) splits exactly as "
+            "'deduplicate', then removes every affected patient from its partition, so "
+            "all other patients keep the same partition."
+        ),
+    )
 
     p = sub.add_parser("features")
     p.add_argument("--metadata", required=True)
@@ -253,7 +268,8 @@ def main():
         if args.exclusions:
             try:
                 df, _, exclusion_summary = prepare_rows(
-                    df, args.exclusions, require_readable=False, require_no_conflicts=False
+                    df, args.exclusions, require_readable=False, require_no_conflicts=False,
+                    within_patient_duplicates="keep",
                 )
             except ValueError as exc:
                 raise SystemExit(f"AUDIT FAILED: {exc}") from exc
@@ -291,6 +307,7 @@ def main():
             "biomarkers": sorted(df["biomarker"].dropna().unique().tolist()),
             "checks": checks,
             "cross_patient_duplicate_groups": int(len(cross_patient_duplicate_groups(inv))),
+            "within_patient_duplicate_patients": int(len(within_patient_duplicate_patients(inv))),
             "exclusions": exclusion_summary,
             "data_integrity_passed": bool(integrity_passed),
             "quantitative_eligibility": quantitative,
@@ -322,9 +339,31 @@ def main():
         # patients cannot be kept apart by a patient-level split unless every
         # copy is excluded through a validated manifest.
         try:
-            df, _, exclusion_summary = prepare_rows(df, args.exclusions)
+            df, inv, exclusion_summary = prepare_rows(
+                df, args.exclusions, within_patient_duplicates="keep"
+            )
         except ValueError as exc:
             raise SystemExit(f"SPLIT REFUSED: {exc}") from exc
+        # The primary analysis always splits the deduplicated rows. The
+        # sensitivity analysis removes affected patients only after splitting,
+        # so every other patient keeps its primary-analysis partition.
+        affected_patients = within_patient_duplicate_patients(inv)
+        policy = args.within_patient_duplicates.replace("-", "_")
+        df, inv, within = apply_within_patient_policy(df, inv, "deduplicate")
+        rows_written = int(len(df))
+        if policy == "exclude_patients":
+            affected_rows = int(
+                df["patient_id"].astype("string").str.strip().isin(affected_patients).sum()
+            )
+            rows_written -= affected_rows
+            within = {
+                **within,
+                "within_patient_duplicate_policy": policy,
+                "within_patient_rows_removed": within["within_patient_rows_removed"] + affected_rows,
+                "within_patient_patients_removed": len(affected_patients),
+            }
+        exclusion_summary.update(within)
+        exclusion_summary["rows_kept"] = rows_written
         print(json.dumps({"exclusions": exclusion_summary}, indent=2))
         output_paths = [
             Path(f"{args.output}_{biomarker}_{partition}.csv")
@@ -336,6 +375,13 @@ def main():
         base.parent.mkdir(parents=True, exist_ok=True)
         for biomarker, part in df.groupby("biomarker"):
             tr, va, te = patient_split(part)
+            if policy == "exclude_patients":
+                tr, va, te = (
+                    frame[~frame["patient_id"].astype("string").str.strip().isin(affected_patients)]
+                    for frame in (tr, va, te)
+                )
+                if tr.empty or va.empty or te.empty:
+                    raise SystemExit("SPLIT REFUSED: excluding affected patients emptied a partition.")
             assert_no_patient_overlap(tr, va, te)
             tr.to_csv(f"{args.output}_{biomarker}_train.csv", index=False)
             va.to_csv(f"{args.output}_{biomarker}_validation.csv", index=False)

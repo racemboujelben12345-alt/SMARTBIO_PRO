@@ -61,7 +61,32 @@ reason, conflicts before/unresolved, rows kept): no patient IDs and no hashes.
 
 - Exact duplicates only (same bytes). Near-duplicates (re-encoded, resized or
   cropped copies) are not detected.
-- Duplicates within one patient are not excluded; they stay in one partition but
+- Duplicates within one patient are not manifest exclusions (a manifest entry
+  for them is refused); they are handled by the within-patient policy below and
   still fail the audit's `exact_duplicate_free` check.
+
+## Within-patient duplicates (W2)
+
+The same content repeated for one patient cannot leak across a patient-level
+split, but it is a pseudo-replicate: it would count twice in training and in the
+patient's mean prediction. It is resolved in memory, never in the files or the
+manifest:
+
+- `split` (default `--within-patient-duplicates deduplicate`, primary analysis):
+  keeps one copy per patient and content, the one with the smallest `image_id`.
+- `split --within-patient-duplicates exclude-patients` (sensitivity analysis):
+  splits exactly as the primary analysis, then removes every affected patient
+  from its partition. All other patients keep their primary-analysis partition,
+  so a difference between the two analyses comes only from the exclusion.
+- `features` deduplicates the same way; `audit` removes nothing and reports
+  `within_patient_duplicate_patients`.
+- `scientific-experiment` refuses partitions that still repeat content within a
+  patient (`image_content_check`).
+
+Summaries report counts only (`within_patient_duplicate_groups`,
+`within_patient_affected_patients`, `within_patient_rows_removed`,
+`within_patient_patients_removed`). Declare both analyses in the freeze record's
+`analysis_plan` before any evaluation; each needs its own partitions and freeze
+record.
 - Excluding conflicting images does not make a dataset benchmark-ready: target
   provenance, ROI and acquisition contracts still apply.

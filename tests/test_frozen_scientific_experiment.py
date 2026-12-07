@@ -144,15 +144,16 @@ def test_unverified_core_run_is_identifiable(tmp_path):
     assert report.to_dict()["image_content_check"] is None
 
 
-def test_within_patient_repeated_content_is_allowed(tmp_path):
+def test_refuses_content_repeated_within_one_patient(tmp_path, no_fit):
+    """W2: split deduplicates within-patient repeats; any left are refused."""
     def repeat(frames):
         extra = frames["train"].iloc[[0]].copy()
         extra["image_id"] = "img0-copy"
         extra["acquisition_id"] = "acq0-copy"
         frames["train"] = pd.concat([frames["train"], extra], ignore_index=True)
     canonical, paths, record, _ = _frozen(tmp_path, repeat)
-    report = _run(canonical, paths, record)
-    assert report.image_content_check["within_patient_repeated_contents"] == 1
+    with pytest.raises(ValueError, match="repeated within one patient"):
+        _run(canonical, paths, record)
 
 
 # --- freeze audit and hash binding -----------------------------------------

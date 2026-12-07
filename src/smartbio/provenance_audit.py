@@ -103,13 +103,15 @@ def audit_partition_image_content(
     - an image file is missing or cannot be read;
     - the same content appears in more than one partition;
     - the same content belongs to more than one patient within a partition
-      (the cross-patient conflict an exclusion manifest must resolve upstream).
+      (the cross-patient conflict an exclusion manifest must resolve upstream);
+    - the same content is repeated for one patient (a pseudo-replicate that
+      would count twice in training and in the patient's mean prediction;
+      ``split`` resolves it upstream).
 
-    The same content repeated for one patient inside one partition is allowed:
-    it does not cross a split boundary. Errors carry counts only, never patient
-    identifiers or hashes. Returns an aggregate summary, including one SHA-256
-    over the sorted (sample ID, content hash) pairs that identifies the exact
-    image content an experiment used.
+    Errors carry counts only, never patient identifiers or hashes. Returns an
+    aggregate summary, including one SHA-256 over the sorted (sample ID,
+    content hash) pairs that identifies the exact image content an experiment
+    used.
     """
     import hashlib
 
@@ -149,6 +151,13 @@ def audit_partition_image_content(
             f"{cross_patient} identical image content(s) are assigned to more than one "
             "patient inside a partition; resolve them with an exclusion manifest first."
         )
+    repeats = table.groupby(["partition", "patient", "sha256"]).size()
+    within_patient = int((repeats > 1).sum())
+    if within_patient:
+        errors.append(
+            f"{within_patient} image content(s) are repeated within one patient; "
+            "deduplicate them upstream (split --within-patient-duplicates)."
+        )
     if errors:
         raise ValueError("Image content check failed: " + "; ".join(errors))
 
@@ -157,7 +166,7 @@ def audit_partition_image_content(
         "status": "PASS",
         "images_hashed": int(len(table)),
         "unique_contents": int(table["sha256"].nunique()),
-        "within_patient_repeated_contents": int((by_content.size() > 1).sum()),
+        "within_patient_repeated_contents": 0,
         "cross_partition_contents": 0,
         "cross_patient_contents": 0,
         "image_content_manifest_sha256": hashlib.sha256(pairs.encode("utf-8")).hexdigest(),

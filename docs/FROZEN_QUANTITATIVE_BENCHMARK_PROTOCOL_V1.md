@@ -129,6 +129,10 @@ Report, at minimum:
   conformal calibration, coverage and abstention count each patient once, from
   the mean of that patient's image predictions; image-level metrics are
   reported separately as diagnostics only;
+- the within-patient duplicate policy: the primary analysis deduplicates
+  repeated content within a patient; the exclusion of affected patients is a
+  pre-registered sensitivity analysis on the same partitions (see
+  `docs/exclusion_manifest.md`);
 - number of images/acquisitions and number of unique patients;
 - uncertainty coverage, interval width, and abstention rate when uncertainty
   is enabled;
