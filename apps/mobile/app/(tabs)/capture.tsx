@@ -43,6 +43,7 @@ import {
   type IlluminationCondition,
 } from "../../src/lib/types";
 import { palette, radii, typography } from "../../src/theme/tokens";
+import { useLanguage } from "../../src/i18n/LanguageContext";
 
 type CaptureStep = 1 | 2 | 3;
 
@@ -53,6 +54,7 @@ const STEP_LABELS: Array<{ step: CaptureStep; title: string }> = [
 ];
 
 export default function CaptureScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const { user, isConfigured } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
@@ -161,21 +163,20 @@ export default function CaptureScreen() {
     <ScreenShell keyboardAware>
       <View style={styles.header}>
         <View style={styles.headerCopy}>
-          <Eyebrow>Guided capture</Eyebrow>
-          <Text style={styles.title}>New research capture</Text>
+          <Eyebrow>{t("Guided capture")}</Eyebrow>
+          <Text style={styles.title}>{t("New research capture")}</Text>
           <Text style={styles.subtitle}>
-            Follow three simple steps. Any photo you take stays privately on this device.
+            {t("Follow three simple steps. Any photo you take stays privately on this device.")}
           </Text>
         </View>
-        <StatusPill label="Device only" tone="teal" />
+        <StatusPill label={t("Device only")} tone="teal" />
       </View>
 
       <Panel style={styles.stepBarPanel}>
         <View style={styles.stepBar} accessibilityRole="tablist">
           {STEP_LABELS.map((item) => {
             const isCurrent = step === item.step;
-            const isCompleted = step > item.step || savedSuccess;
-            return (
+            const isCompleted = step > {t("item.step || savedSuccess;\n            return (")}
               <Pressable
                 key={item.step}
                 accessibilityRole="tab"
@@ -225,13 +226,13 @@ export default function CaptureScreen() {
 
       {step === 1 ? (
         <Panel style={styles.card}>
-          <SectionTitle subtitle="Select the research area and lighting conditions before opening the camera.">
-            Step 1: Study focus
+          <SectionTitle subtitle={t("Select the research area and lighting conditions before opening the camera.")}>
+            {t("Step 1: Study focus")}
           </SectionTitle>
 
           <View style={styles.fieldBlock}>
             <Text style={styles.questionLabel}>
-              Which research focus are you recording?
+              {t("Which research focus are you recording?")}
             </Text>
             <View style={styles.optionRow}>
               {BIOMARKER_OPTIONS.map((option) => {
@@ -265,7 +266,7 @@ export default function CaptureScreen() {
           <HairlineDivider />
 
           <View style={styles.fieldBlock}>
-            <Text style={styles.questionLabel}>Which area are you observing?</Text>
+            <Text style={styles.questionLabel}>{t("Which area are you observing?")}</Text>
             <View style={styles.chipRow}>
               {availableSites.map((item) => {
                 const active = site === item.value;
@@ -291,7 +292,7 @@ export default function CaptureScreen() {
           <HairlineDivider />
 
           <View style={styles.fieldBlock}>
-            <Text style={styles.questionLabel}>How is the lighting?</Text>
+            <Text style={styles.questionLabel}>{t("How is the lighting?")}</Text>
             <View style={styles.chipRow}>
               {ILLUMINATION_OPTIONS.map((item) => {
                 const active = illumination === item.value;
@@ -315,7 +316,7 @@ export default function CaptureScreen() {
           </View>
 
           <ActionButton
-            label="Continue to camera"
+            label={t("Continue to camera")}
             onPress={() => setStep(2)}
             icon={<ArrowRight color={palette.tealText} size={17} />}
           />
@@ -324,14 +325,14 @@ export default function CaptureScreen() {
 
       {step === 2 ? (
         <Panel style={styles.card}>
-          <SectionTitle subtitle="Hold steady in even lighting. Your photo stays on this device and is never uploaded.">
-            Step 2: Take a local photo
+          <SectionTitle subtitle={t("Hold steady in even lighting. Your photo stays on this device and is never uploaded.")}>
+            {t("Step 2: Take a local photo")}
           </SectionTitle>
 
           {cameraError ? (
             <StatusBanner
               tone="warning"
-              title="Camera notice"
+              title={t("Camera notice")}
               message={cameraError}
             />
           ) : null}
@@ -339,19 +340,19 @@ export default function CaptureScreen() {
           {!permission ? (
             <View style={styles.cameraEmpty}>
               <ActivityIndicator color={palette.teal} />
-              <Text style={styles.emptyCopy}>Preparing camera access…</Text>
+              <Text style={styles.emptyCopy}>{t("Preparing camera access…")}</Text>
             </View>
           ) : !permission.granted ? (
             <View style={styles.cameraEmpty}>
               <View style={styles.cameraIconBox}>
                 <Camera color={palette.teal} size={24} />
               </View>
-              <Text style={styles.emptyTitle}>Camera permission needed</Text>
+              <Text style={styles.emptyTitle}>{t("Camera permission needed")}</Text>
               <Text style={styles.emptyCopy}>
-                Allow camera access to preview and take a photo on this device. Images are never sent to a server.
+                {t("Allow camera access to preview and take a photo on this device. Images are never sent to a server.")}
               </Text>
               <ActionButton
-                label="Allow camera access"
+                label={t("Allow camera access")}
                 onPress={() => {
                   requestPermission();
                 }}
@@ -390,7 +391,7 @@ export default function CaptureScreen() {
 
               {photoUri ? (
                 <ActionButton
-                  label="Retake photo"
+                  label={t("Retake photo")}
                   variant="secondary"
                   onPress={() => setPhotoUri(null)}
                   icon={<RefreshCw color={palette.teal} size={16} />}
@@ -409,7 +410,7 @@ export default function CaptureScreen() {
           <View style={styles.navRow}>
             <View style={styles.navHalf}>
               <ActionButton
-                label="Back"
+                label={t("Back")}
                 variant="secondary"
                 onPress={() => setStep(1)}
                 icon={<ArrowLeft color={palette.text} size={16} />}
@@ -434,15 +435,15 @@ export default function CaptureScreen() {
 
       {step === 3 ? (
         <Panel style={styles.card}>
-          <SectionTitle subtitle="Confirm these study details before adding the record to your private log.">
-            Step 3: Review and save
+          <SectionTitle subtitle={t("Confirm these study details before adding the record to your private log.")}>
+            {t("Step 3: Review and save")}
           </SectionTitle>
 
           {savedSuccess ? (
             <View style={styles.savedState}>
               <StatusBanner
                 tone="success"
-                title="Capture record saved"
+                title={t("Capture record saved")}
                 message={
                   photoUri
                     ? "Your session details were saved privately. The photo remains only on this device and was not uploaded."
@@ -452,14 +453,14 @@ export default function CaptureScreen() {
               <View style={styles.navRow}>
                 <View style={styles.navHalf}>
                   <ActionButton
-                    label="New capture"
+                    label={t("New capture")}
                     variant="secondary"
                     onPress={resetForNewCapture}
                   />
                 </View>
                 <View style={styles.navHalf}>
                   <ActionButton
-                    label="View in Research"
+                    label={t("View in Research")}
                     onPress={() => router.push("/(tabs)/research")}
                   />
                 </View>
@@ -469,28 +470,28 @@ export default function CaptureScreen() {
             <>
               <View style={styles.summaryBox}>
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryKey}>Study focus</Text>
+                  <Text style={styles.summaryKey}>{t("Study focus")}</Text>
                   <Text style={styles.summaryVal}>
                     {branch === "hemoglobin" ? "Hemoglobin (Hb)" : "Bilirubin"}
                   </Text>
                 </View>
                 <HairlineDivider />
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryKey}>Body area</Text>
+                  <Text style={styles.summaryKey}>{t("Body area")}</Text>
                   <Text style={styles.summaryVal}>
                     {formatAnatomicalSite(site)}
                   </Text>
                 </View>
                 <HairlineDivider />
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryKey}>Lighting</Text>
+                  <Text style={styles.summaryKey}>{t("Lighting")}</Text>
                   <Text style={styles.summaryVal}>
                     {formatIllumination(illumination)}
                   </Text>
                 </View>
                 <HairlineDivider />
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryKey}>Photo</Text>
+                  <Text style={styles.summaryKey}>{t("Photo")}</Text>
                   <StatusPill
                     label={photoUri ? "Kept on device" : "No photo taken"}
                     tone={photoUri ? "teal" : "neutral"}
@@ -498,15 +499,15 @@ export default function CaptureScreen() {
                 </View>
                 <HairlineDivider />
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryKey}>Quality & analysis</Text>
-                  <StatusPill label="Pending / Unavailable" tone="amber" />
+                  <Text style={styles.summaryKey}>{t("Quality & analysis")}</Text>
+                  <StatusPill label={t("Pending / Unavailable")} tone="amber" />
                 </View>
               </View>
 
               <FormField
-                label="Observation notes (optional)"
-                placeholder="e.g., Soft indoor daylight, steady framing"
-                helperText="For privacy, please do not enter names, birthdates, or patient ID numbers."
+                label={t("Observation notes (optional)")}
+                placeholder={t("e.g., Soft indoor daylight, steady framing")}
+                helperText={t("For privacy, please do not enter names, birthdates, or patient ID numbers.")}
                 value={notes}
                 onChangeText={setNotes}
                 multiline
@@ -516,7 +517,7 @@ export default function CaptureScreen() {
               {saveError ? (
                 <StatusBanner
                   tone="error"
-                  title="Could not save record"
+                  title={t("Could not save record")}
                   message={saveError}
                 />
               ) : null}
@@ -524,14 +525,14 @@ export default function CaptureScreen() {
               <View style={styles.privacyNote}>
                 <ShieldCheck color={palette.sage} size={17} />
                 <Text style={styles.privacyText}>
-                  Only the non-identifying notes and study settings above are saved. Your photo stays strictly on this device.
+                  {t("Only the non-identifying notes and study settings above are saved. Your photo stays strictly on this device.")}
                 </Text>
               </View>
 
               <View style={styles.navRow}>
                 <View style={styles.navHalf}>
                   <ActionButton
-                    label="Back"
+                    label={t("Back")}
                     variant="secondary"
                     disabled={saving}
                     onPress={() => setStep(2)}
@@ -540,7 +541,7 @@ export default function CaptureScreen() {
                 </View>
                 <View style={styles.navHalf}>
                   <ActionButton
-                    label="Save record"
+                    label={t("Save record")}
                     loading={saving}
                     onPress={saveSessionMetadata}
                   />
