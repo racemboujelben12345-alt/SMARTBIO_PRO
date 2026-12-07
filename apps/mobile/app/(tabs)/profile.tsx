@@ -58,17 +58,17 @@ export default function ProfileScreen() {
     setProfileError(null);
 
     if (fullName.trim().length < 2) {
-      setProfileError("Please enter your name (at least 2 characters).");
+      setProfileError(t("Please enter your name (at least 2 characters)."));
       return;
     }
 
     setSavingProfile(true);
     try {
       await updateProfile({ fullName, organization, role });
-      setProfileMessage("Your profile details have been saved.");
+      setProfileMessage(t("Your profile details have been saved."));
     } catch (error) {
       setProfileError(
-        error instanceof Error ? error.message : "Could not save profile.",
+        error instanceof Error ? error.message : t("Could not save profile."),
       );
     } finally {
       setSavingProfile(false);
@@ -80,11 +80,11 @@ export default function ProfileScreen() {
     setPasswordError(null);
 
     if (newPassword.length < 8) {
-      setPasswordError("Please choose a password with at least 8 characters.");
+      setPasswordError(t("Please choose a password with at least 8 characters."));
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPasswordError("The two passwords do not match.");
+      setPasswordError(t("The two passwords do not match."));
       return;
     }
 
@@ -93,10 +93,10 @@ export default function ProfileScreen() {
       await updatePassword(newPassword);
       setNewPassword("");
       setConfirmPassword("");
-      setPasswordMessage("Your password has been updated.");
+      setPasswordMessage(t("Your password has been updated."));
     } catch (error) {
       setPasswordError(
-        error instanceof Error ? error.message : "Could not update password.",
+        error instanceof Error ? error.message : t("Could not update password."),
       );
     } finally {
       setSavingPassword(false);
@@ -110,7 +110,7 @@ export default function ProfileScreen() {
       await signOut();
     } catch (error) {
       setSignOutError(
-        error instanceof Error ? error.message : "Could not sign out.",
+        error instanceof Error ? error.message : t("Could not sign out."),
       );
       setSigningOut(false);
     }
@@ -159,7 +159,7 @@ export default function ProfileScreen() {
           <View style={styles.badgeRow}>
             <StatusPill
               label={
-                authProvider === "google" ? "Google account" : "Email sign-in"
+                authProvider === "google" ? t("Google account") : t("Email sign-in")
               }
               tone="teal"
             />
@@ -172,7 +172,7 @@ export default function ProfileScreen() {
         <StatusBanner
           tone="warning"
           title={t("Database sync pending")}
-          message={profileSyncWarning}
+          message={t(profileSyncWarning)}
         />
       ) : null}
 
@@ -212,7 +212,7 @@ export default function ProfileScreen() {
         />
 
         {profileError ? (
-          <StatusBanner tone="error" message={profileError} />
+          <StatusBanner tone="error" message={t(profileError)} />
         ) : null}
         {profileMessage ? (
           <StatusBanner tone="success" message={profileMessage} />
@@ -272,7 +272,7 @@ export default function ProfileScreen() {
               autoCapitalize="none"
             />
             {passwordError ? (
-              <StatusBanner tone="error" message={passwordError} />
+              <StatusBanner tone="error" message={t(passwordError)} />
             ) : null}
             {passwordMessage ? (
               <StatusBanner tone="success" message={passwordMessage} />
@@ -303,7 +303,7 @@ export default function ProfileScreen() {
       <Panel style={styles.section}>
         <SectionTitle>{t("Sign out")}</SectionTitle>
         {signOutError ? (
-          <StatusBanner tone="error" message={signOutError} />
+          <StatusBanner tone="error" message={t(signOutError)} />
         ) : null}
 
         {confirmSignOut ? (
