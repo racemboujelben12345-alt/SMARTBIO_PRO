@@ -1,0 +1,375 @@
+# SmartBio PRO — quality-gate and ROI threshold provenance registry, v1 (W6)
+#
+# One entry per threshold that decides PASS / REVIEW / FAIL or rejects a ROI.
+# This file RECORDS the values the code uses; it does not set them. The test
+# tests/test_threshold_provenance.py fails if any value here differs from the
+# value actually used in code or in configs/quality_gate/njn_v1.yaml, or if
+# docs/QUALITY_GATE_THRESHOLD_PROVENANCE.md does not list it.
+#
+# provenance_class (allowed values):
+#   publication              - a cited peer-reviewed source (reference required)
+#   experimental_validation  - a documented SmartBio validation study (reference required)
+#   empirical_data_analysis  - derived from data by a preserved, reproducible analysis (reference required)
+#   engineering_choice       - a deliberate software guardrail; no scientific validation
+#   unknown                  - provenance non établie
+#
+# v1_freeze_proposal (a PROPOSAL awaiting human/scientific decision, not a decision):
+#   freeze_provisional       - freeze unchanged for protocol V1 as an engineering guardrail
+#   freeze_with_sensitivity  - freeze unchanged, plus a pre-registered sensitivity analysis
+#   do_not_freeze            - must not drive V1 inclusion/exclusion decisions as is
+#   descriptive_only         - kept for descriptive audits; not a V1 inclusion criterion
+#
+# Audit evidence (2026-12-07): git blame/log, tests, docs, scripts, notebooks;
+# no derivation script, notebook or report exists for any value below. NeoJaundice
+# distribution checks were read-only, on local images, outputs outside the repo.
+
+registry_version: 1
+audit_date: "2026-12-07"
+thresholds:
+
+  # --- Image-level quality gate "NJN v1" (smartbio.quality.gate) -------------
+  - id: gate.low_sharpness
+    value: 1454.422186
+    unit: grey-level variance (8-bit grey, whole image)
+    location: src/smartbio/quality/gate.py QualityGateConfig.low_sharpness; configs/quality_gate/njn_v1.yaml
+    used_by: [smartbio quality (CLI), assess_image]
+    rule: flag_low_sharpness if sharpness < value
+    introduced: '3fc435c 2026-10-07 "feat(quality): add image quality gate v1"'
+    provenance_class: unknown
+    provenance: >-
+      provenance non établie. Six-decimal value with no derivation script, notebook or
+      report; config name refers to an unidentified "NJN" asset. It matches no standard
+      percentile of local NeoJaundice images (0 of 2235 images fall below it).
+    reference: ""
+    limits: >-
+      The metric is the global variance of grey levels, not a focus/sharpness measure
+      (no Laplacian or gradient); it also rises with scene contrast.
+    v1_freeze_proposal: do_not_freeze
+
+  - id: gate.high_illum_cv
+    value: 0.35052719712257385
+    unit: coefficient of variation of 10x10 block mean grey levels
+    location: src/smartbio/quality/gate.py QualityGateConfig.high_illum_cv; configs/quality_gate/njn_v1.yaml
+    used_by: [smartbio quality (CLI), assess_image]
+    rule: flag_high_illum_cv if illum_cv > value
+    introduced: >-
+      3fc435c 2026-10-07 as 0.350527; replaced 17 minutes later (650e0c5) by the
+      full-precision float 0.35052719712257385
+    provenance_class: unknown
+    provenance: >-
+      provenance non établie. The full-precision float suggests a value computed from
+      data, but no dataset, statistic or script is recorded. It matches no standard
+      percentile of local NeoJaundice images (it flags 16.29% of them).
+    reference: ""
+    limits: Block CV mixes illumination non-uniformity with real scene/skin structure.
+    v1_freeze_proposal: do_not_freeze
+
+  - id: gate.high_saturation
+    value: 0.010814
+    unit: fraction of RGB channel values <= 5 or >= 250 (clipping, not colour saturation)
+    location: src/smartbio/quality/gate.py QualityGateConfig.high_saturation; configs/quality_gate/njn_v1.yaml
+    used_by: [smartbio quality (CLI), assess_image]
+    rule: flag_high_saturation if saturation_ratio > value
+    introduced: 3fc435c 2026-10-07
+    provenance_class: unknown
+    provenance: >-
+      provenance non établie. No derivation recorded. On local NeoJaundice images it
+      flags 96.29% of images (empirical rank 3.71%).
+    reference: ""
+    limits: Named "saturation" but measures dark+bright clipping of whole images.
+    v1_freeze_proposal: do_not_freeze
+
+  - id: gate.low_dynamic_range
+    value: 172.0
+    unit: 8-bit code values (p99 - p01 of all RGB values)
+    location: src/smartbio/quality/gate.py QualityGateConfig.low_dynamic_range; configs/quality_gate/njn_v1.yaml
+    used_by: [smartbio quality (CLI), assess_image]
+    rule: flag_low_dynamic_range if dynamic_range < value
+    introduced: 3fc435c 2026-10-07
+    provenance_class: unknown
+    provenance: >-
+      provenance non établie. No derivation recorded. Flags 0.09% of local NeoJaundice
+      images.
+    reference: ""
+    limits: Whole-image statistic; says nothing about the ROI used for features.
+    v1_freeze_proposal: do_not_freeze
+
+  - id: gate.low_clip_code
+    value: 5
+    unit: 8-bit code value (inclusive)
+    location: src/smartbio/quality/gate.py assess_image (hard-coded "rgb <= 5")
+    used_by: [gate.high_saturation metric]
+    rule: a channel value <= value counts as dark-clipped
+    introduced: 3fc435c 2026-10-07
+    provenance_class: engineering_choice
+    provenance: Hard-coded margin near 0; no justification recorded.
+    reference: ""
+    limits: Differs from the optical pipeline's clipping definition (<= 1).
+    v1_freeze_proposal: descriptive_only
+
+  - id: gate.high_clip_code
+    value: 250
+    unit: 8-bit code value (inclusive)
+    location: src/smartbio/quality/gate.py assess_image (hard-coded "rgb >= 250")
+    used_by: [gate.high_saturation metric]
+    rule: a channel value >= value counts as bright-clipped
+    introduced: 3fc435c 2026-10-07
+    provenance_class: engineering_choice
+    provenance: Hard-coded margin near 255; no justification recorded.
+    reference: ""
+    limits: Differs from the optical pipeline's clipping definition (>= 254).
+    v1_freeze_proposal: descriptive_only
+
+  - id: gate.dynamic_range_percentiles
+    value: [1, 99]
+    unit: percentiles of all RGB values
+    location: src/smartbio/quality/gate.py assess_image (np.percentile(rgb, [1, 99]))
+    used_by: [gate.low_dynamic_range metric]
+    rule: dynamic_range = p99 - p01
+    introduced: 3fc435c 2026-10-07
+    provenance_class: engineering_choice
+    provenance: Conventional robust range; no justification recorded.
+    reference: ""
+    limits: Whole image, all channels pooled.
+    v1_freeze_proposal: descriptive_only
+
+  - id: gate.illumination_grid
+    value: 10
+    unit: blocks per image side
+    location: src/smartbio/quality/gate.py _ILLUMINATION_GRID_SIZE
+    used_by: [gate.high_illum_cv metric, flag_insufficient_dimensions]
+    rule: illum_cv over a 10x10 block grid; images smaller than 10 px are flagged
+    introduced: 3fc435c 2026-10-07; constant named in cf9f14c 2026-11-15
+    provenance_class: engineering_choice
+    provenance: No justification recorded.
+    reference: ""
+    limits: Block size scales with image size, so illum_cv is resolution dependent.
+    v1_freeze_proposal: descriptive_only
+
+  - id: gate.status_rule
+    value: "PASS if 0 flags, REVIEW if 1 flag, FAIL if >= 2 flags"
+    unit: count of raised flags
+    location: src/smartbio/quality/gate.py assess_image (quality_status)
+    used_by: [smartbio quality (CLI) status counts]
+    rule: as value
+    introduced: 3fc435c 2026-10-07
+    provenance_class: engineering_choice
+    provenance: No justification recorded; all flags weigh the same.
+    reference: ""
+    limits: Depends entirely on the gate.* thresholds above.
+    v1_freeze_proposal: do_not_freeze
+
+  # --- ROI optical preprocessing (smartbio.optical_pipeline) — model path -----
+  - id: optical.low_code
+    value: 1
+    unit: 8-bit code value (inclusive)
+    location: src/smartbio/optical_pipeline.py OpticalPreprocessConfig.low_code
+    used_by: [extract_quality_gated_features, features --quality-gated, optical-audit]
+    rule: a pixel with any channel <= value is clipped and excluded from features
+    introduced: 'f68377d 2026-10-07 "feat(optics): add deterministic target ROI optical preprocessing"'
+    provenance_class: engineering_choice
+    provenance: One-code margin above the 8-bit floor (0); no justification recorded.
+    reference: ""
+    limits: JPEG codes near 0/255 are already compressed/clipped by the camera pipeline.
+    v1_freeze_proposal: freeze_provisional
+
+  - id: optical.high_code
+    value: 254
+    unit: 8-bit code value (inclusive)
+    location: src/smartbio/optical_pipeline.py OpticalPreprocessConfig.high_code
+    used_by: [extract_quality_gated_features, features --quality-gated, optical-audit]
+    rule: a pixel with any channel >= value is clipped and excluded from features
+    introduced: f68377d 2026-10-07
+    provenance_class: engineering_choice
+    provenance: One-code margin below the 8-bit ceiling (255); no justification recorded.
+    reference: ""
+    limits: As optical.low_code.
+    v1_freeze_proposal: freeze_provisional
+
+  - id: optical.saturation_mask_low
+    value: 1
+    unit: 8-bit code value (inclusive)
+    location: src/smartbio/optical.py saturation_mask(low=1)
+    used_by: [preprocess_roi always passes low_code explicitly]
+    rule: default of the helper; must equal optical.low_code
+    introduced: '4ba8cfc 2026-10-06 "feat: initialize SmartBio PRO"'
+    provenance_class: engineering_choice
+    provenance: Same convention as optical.low_code.
+    reference: ""
+    limits: Duplicate default; kept equal by test.
+    v1_freeze_proposal: freeze_provisional
+
+  - id: optical.saturation_mask_high
+    value: 254
+    unit: 8-bit code value (inclusive)
+    location: src/smartbio/optical.py saturation_mask(high=254)
+    used_by: [preprocess_roi always passes high_code explicitly]
+    rule: default of the helper; must equal optical.high_code
+    introduced: 4ba8cfc 2026-10-06
+    provenance_class: engineering_choice
+    provenance: Same convention as optical.high_code.
+    reference: ""
+    limits: Duplicate default; kept equal by test.
+    v1_freeze_proposal: freeze_provisional
+
+  - id: optical.min_valid_fraction
+    value: 0.8
+    unit: fraction of ROI pixels not clipped
+    location: src/smartbio/optical_pipeline.py OpticalPreprocessConfig.min_valid_fraction
+    used_by: [extract_quality_gated_features, features --quality-gated]
+    rule: ROI quality_status PASS if valid_fraction >= value, else FAIL (no features)
+    introduced: f68377d 2026-10-07
+    provenance_class: engineering_choice
+    provenance: Round value; no justification recorded.
+    reference: ""
+    limits: >-
+      Decides which ROIs reach a model. Not evaluable on NeoJaundice: no validated
+      ROI exists yet (B3).
+    v1_freeze_proposal: freeze_with_sensitivity
+
+  - id: optical.cli_min_valid_fraction
+    value: 0.8
+    unit: fraction of ROI pixels not clipped
+    location: src/smartbio/cli.py optical-audit --min-valid-fraction default
+    used_by: [smartbio optical-audit]
+    rule: CLI default; must equal optical.min_valid_fraction
+    introduced: 'ac69e0e 2026-10-07 "feat(cli): expose manifest-driven optical audit"'
+    provenance_class: engineering_choice
+    provenance: Duplicates optical.min_valid_fraction.
+    reference: ""
+    limits: Duplicate default; kept equal by test.
+    v1_freeze_proposal: freeze_with_sensitivity
+
+  # --- ROI geometry contract (smartbio.roi.validate_roi_geometry) — model path --
+  - id: roi.min_width
+    value: 8
+    unit: pixels
+    location: src/smartbio/roi.py validate_roi_geometry(min_width=8)
+    used_by: [validator, experimental_intake, benchmark_gate, quantitative_runner, features roi_from_metadata, optical-audit CLI]
+    rule: reject ROI if width < value
+    introduced: '32faac6 2026-10-07 "feat(roi): harden explicit ROI geometry contract"'
+    provenance_class: engineering_choice
+    provenance: Software guardrail against degenerate boxes; no justification recorded.
+    reference: ""
+    limits: Resolution-independent pixel count; says nothing about anatomical correctness.
+    v1_freeze_proposal: freeze_provisional
+
+  - id: roi.min_height
+    value: 8
+    unit: pixels
+    location: src/smartbio/roi.py validate_roi_geometry(min_height=8)
+    used_by: [same as roi.min_width]
+    rule: reject ROI if height < value
+    introduced: 32faac6 2026-10-07
+    provenance_class: engineering_choice
+    provenance: As roi.min_width.
+    reference: ""
+    limits: As roi.min_width.
+    v1_freeze_proposal: freeze_provisional
+
+  - id: roi.min_area_fraction
+    value: 0.01
+    unit: ROI area / image area
+    location: src/smartbio/roi.py validate_roi_geometry(min_area_fraction=0.01)
+    used_by: [same as roi.min_width]
+    rule: reject ROI if area fraction < value
+    introduced: 32faac6 2026-10-07
+    provenance_class: engineering_choice
+    provenance: Guardrail against implausibly tiny ROIs; no justification recorded.
+    reference: ""
+    limits: >-
+      At 567x567 (NeoJaundice) the minimum is ~3215 px (~57x57 px); not checked
+      against real annotated ROIs.
+    v1_freeze_proposal: freeze_with_sensitivity
+
+  - id: roi.max_area_fraction
+    value: 0.95
+    unit: ROI area / image area
+    location: src/smartbio/roi.py validate_roi_geometry(max_area_fraction=0.95)
+    used_by: [same as roi.min_width]
+    rule: reject ROI if area fraction > value
+    introduced: 32faac6 2026-10-07
+    provenance_class: engineering_choice
+    provenance: Guardrail against whole-image "ROIs"; no justification recorded.
+    reference: ""
+    limits: Not checked against real annotated ROIs.
+    v1_freeze_proposal: freeze_provisional
+
+  # --- Dataset audit sanity bounds (smartbio.audit.quality) -------------------
+  - id: audit.min_brightness
+    value: 15.0
+    unit: mean grey level (8-bit)
+    location: src/smartbio/audit.py quality(min_brightness=15.0)
+    used_by: [smartbio audit (optical_quality_gate check, data_integrity_passed)]
+    rule: brightness flag passes if min_brightness <= mean grey <= max_brightness
+    introduced: '4ba8cfc 2026-10-06 "feat: initialize SmartBio PRO"'
+    provenance_class: engineering_choice
+    provenance: Round sanity bound; no justification recorded.
+    reference: ""
+    limits: Never binding on NeoJaundice (100% of images pass all four audit flags).
+    v1_freeze_proposal: descriptive_only
+
+  - id: audit.max_brightness
+    value: 240.0
+    unit: mean grey level (8-bit)
+    location: src/smartbio/audit.py quality(max_brightness=240.0)
+    used_by: [smartbio audit]
+    rule: see audit.min_brightness
+    introduced: 4ba8cfc 2026-10-06
+    provenance_class: engineering_choice
+    provenance: Round sanity bound; no justification recorded.
+    reference: ""
+    limits: As audit.min_brightness.
+    v1_freeze_proposal: descriptive_only
+
+  - id: audit.min_contrast
+    value: 5.0
+    unit: standard deviation of grey levels
+    location: src/smartbio/audit.py quality(min_contrast=5.0)
+    used_by: [smartbio audit]
+    rule: contrast flag passes if grey std >= value
+    introduced: 4ba8cfc 2026-10-06
+    provenance_class: engineering_choice
+    provenance: Round sanity bound; no justification recorded.
+    reference: ""
+    limits: As audit.min_brightness.
+    v1_freeze_proposal: descriptive_only
+
+  - id: audit.min_blur
+    value: 20.0
+    unit: variance of the grey-level Laplacian
+    location: src/smartbio/audit.py quality(min_blur=20.0)
+    used_by: [smartbio audit]
+    rule: blur flag passes if Laplacian variance >= value
+    introduced: 4ba8cfc 2026-10-06
+    provenance_class: engineering_choice
+    provenance: Round sanity bound; no justification recorded.
+    reference: ""
+    limits: As audit.min_brightness. Laplacian variance depends on resolution and JPEG compression.
+    v1_freeze_proposal: descriptive_only
+
+  - id: audit.max_saturation_fraction
+    value: 0.25
+    unit: fraction of pixels with HSV saturation >= 250 (colour saturation)
+    location: src/smartbio/audit.py quality(max_saturation_fraction=0.25)
+    used_by: [smartbio audit]
+    rule: saturation flag passes if fraction <= value
+    introduced: 4ba8cfc 2026-10-06
+    provenance_class: engineering_choice
+    provenance: Round sanity bound; no justification recorded.
+    reference: ""
+    limits: Colour (HSV) saturation, unlike gate.high_saturation (clipping).
+    v1_freeze_proposal: descriptive_only
+
+  - id: audit.hsv_saturation_code
+    value: 250
+    unit: HSV S channel (0-255)
+    location: src/smartbio/audit.py quality (hard-coded "hsv[:,:,1] >= 250")
+    used_by: [audit.max_saturation_fraction metric]
+    rule: a pixel counts as saturated if S >= value
+    introduced: 4ba8cfc 2026-10-06
+    provenance_class: engineering_choice
+    provenance: No justification recorded.
+    reference: ""
+    limits: As audit.max_saturation_fraction.
+    v1_freeze_proposal: descriptive_only
