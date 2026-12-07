@@ -176,7 +176,8 @@ export default function CaptureScreen() {
         <View style={styles.stepBar} accessibilityRole="tablist">
           {STEP_LABELS.map((item) => {
             const isCurrent = step === item.step;
-            const isCompleted = step > {t("item.step || savedSuccess;\n            return (")}
+            const isCompleted = step > item.step || savedSuccess;
+            return (
               <Pressable
                 key={item.step}
                 accessibilityRole="tab"
