@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import type { StyleProp, ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Activity, ArrowUpRight, Beaker, ChevronRight, CircleDot, FlaskConical, ShieldCheck, Sparkles } from "lucide-react-native";
 import { getResearchOverview, ResearchOverview } from "../../src/lib/api";
 import { palette, radii } from "../../src/theme/tokens";
 
-function Panel({ children, style }: { children: React.ReactNode; style?: object }) {
+function Panel({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   return <View style={[styles.panel, style]}>{children}</View>;
 }
 function Eyebrow({ children }: { children: React.ReactNode }) {
@@ -37,7 +38,7 @@ export default function HomeScreen() {
       <LinearGradient colors={["#12394A", "#102B40", "#17243B"]} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.hero}>
         <View style={styles.heroGlow} />
         <View style={styles.heroTop}><View style={styles.livePill}><CircleDot color={palette.teal} size={9} /><Text style={styles.liveText}>RESEARCH WORKSPACE</Text></View><Sparkles color="#8DEBDD" size={20} /></View>
-        <Text style={styles.heroTitle}>Better signals.{ "\n" }More reliable science.</Text>
+        <Text style={styles.heroTitle}>Better signals.{"\n"}More reliable science.</Text>
         <Text style={styles.heroCopy}>A quality-aware research environment for smartphone-based optical biomarker exploration.</Text>
         <View style={styles.heroFoot}><View><Eyebrow>PROJECT SCOPE</Eyebrow><Text style={styles.heroFootValue}>Hb  ·  Bilirubin</Text></View><View style={styles.heroFootDivider} /><View><Eyebrow>MODE</Eyebrow><Text style={styles.heroFootValue}>Non-diagnostic</Text></View></View>
       </LinearGradient>
