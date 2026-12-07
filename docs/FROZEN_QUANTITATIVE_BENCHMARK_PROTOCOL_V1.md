@@ -125,6 +125,10 @@ Report, at minimum:
 - R² and Pearson correlation as supplementary association metrics;
 - Bland–Altman bias and limits of agreement;
 - patient-cluster confidence intervals;
+- the analysis unit: primary metrics, confidence intervals, permutation tests,
+  conformal calibration, coverage and abstention count each patient once, from
+  the mean of that patient's image predictions; image-level metrics are
+  reported separately as diagnostics only;
 - number of images/acquisitions and number of unique patients;
 - uncertainty coverage, interval width, and abstention rate when uncertainty
   is enabled;

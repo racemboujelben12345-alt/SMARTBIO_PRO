@@ -22,7 +22,8 @@ from smartbio.scientific_experiment import (
     run_scientific_experiment,
 )
 
-SPLITS = {"train": (0, 12), "calibration": (12, 8), "test": (20, 10)}
+# Calibration needs >= 9 patients at alpha=0.1 (patient-level split conformal).
+SPLITS = {"train": (0, 12), "calibration": (12, 10), "test": (22, 10)}
 
 
 def _sha(path):
@@ -128,7 +129,7 @@ def test_frozen_experiment_runs_and_is_marked_verified(tmp_path):
     assert report.freeze_verified is True
     check = report.image_content_check
     assert check["status"] == "PASS"
-    assert check["images_hashed"] == 30
+    assert check["images_hashed"] == 32
     assert len(check["image_content_manifest_sha256"]) == 64
     assert report.to_dict()["freeze_verified"] is True
 
@@ -221,12 +222,12 @@ def test_frozen_max_interval_width_must_match(tmp_path):
 
 def test_refuses_same_image_bytes_across_partitions(tmp_path, no_fit):
     def leak(frames):
-        # Test patient p20 points at train patient p0's image file.
+        # Test patient p22 points at train patient p0's image file.
         frames["test"].loc[0, "image_path"] = frames["train"].loc[0, "image_path"]
     canonical, paths, record, _ = _frozen(tmp_path, leak)
     with pytest.raises(ValueError, match="more than one partition") as info:
         _run(canonical, paths, record)
-    assert "p0" not in str(info.value) and "p20" not in str(info.value)
+    assert "p0" not in str(info.value) and "p22" not in str(info.value)
 
 
 def test_refuses_copied_image_file_across_partitions(tmp_path, no_fit):

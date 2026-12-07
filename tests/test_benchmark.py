@@ -5,9 +5,10 @@ from smartbio.benchmark import build_benchmark_report
 
 
 def test_benchmark_report_is_reproducible_and_serializable():
-    y = np.array([10, 11, 20, 21, 30, 31], dtype=float)
-    p = np.array([11, 10, 19, 22, 29, 32], dtype=float)
-    groups = ["p1", "p1", "p2", "p2", "p3", "p3"]
+    # One reference target per patient: images of a patient share it.
+    y = np.repeat(np.arange(10.0, 90.0, 10.0), 2)
+    p = y + np.array([1, -1, -1, 2, -1, 2, 1, 0, -2, 1, 0, 3, 2, -2, 1, 1], dtype=float)
+    groups = [f"p{i}" for i in range(1, 9) for _ in range(2)]
 
     a = build_benchmark_report(
         y, p, groups,
@@ -26,7 +27,9 @@ def test_benchmark_report_is_reproducible_and_serializable():
 
     assert a == b
     payload = json.loads(a.to_json())
-    assert payload["n_patients"] == 3
+    assert payload["n_patients"] == 8
+    assert payload["n_rows"] == 16
+    assert payload["analysis_unit"] == "patient"
     assert set(payload["cluster_ci"]) == {"mae", "rmse", "r2", "pearson_r"}
     assert set(payload["permutation"]) == {"mae", "rmse"}
 

@@ -42,11 +42,23 @@ def _validate(y_true, y_pred):
     return y, p
 
 
+def minimum_calibration_size(alpha: float) -> int:
+    """Smallest calibration size for which the split-conformal rank is finite."""
+    return int(np.ceil((1 - alpha) / alpha - 1e-12))
+
+
 def _conformal_quantile(scores: np.ndarray, alpha: float) -> float:
     n = scores.size
-    rank = int(np.ceil((n + 1) * (1 - alpha)))
-    rank = min(max(rank, 1), n)
-    return float(np.sort(scores)[rank - 1])
+    # The finite-sample guarantee needs the ceil((n+1)(1-alpha))-th residual.
+    # When that rank exceeds n the valid interval is unbounded: refuse rather
+    # than clamp to the largest residual, which silently under-covers.
+    rank = int(np.ceil((n + 1) * (1 - alpha) - 1e-12))
+    if rank > n:
+        raise ValueError(
+            f"Split-conformal calibration needs at least {minimum_calibration_size(alpha)} "
+            f"independent calibration units for alpha={alpha:g}; got {n}."
+        )
+    return float(np.sort(scores)[max(rank, 1) - 1])
 
 
 def fit_split_conformal(y_calibration, pred_calibration, *, alpha=0.10) -> ConformalIntervalModel:

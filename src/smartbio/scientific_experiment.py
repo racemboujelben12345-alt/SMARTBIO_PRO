@@ -26,9 +26,15 @@ from .quantitative_runner import (
     run_quantitative_experiment,
     validate_quantitative_partition,
 )
+from .patient_aggregation import aggregate_by_patient
 from .regression import make_baselines
 from .schema import read_canonical_csv
-from .uncertainty import fit_split_conformal, interval_metrics, predict_interval
+from .uncertainty import (
+    fit_split_conformal,
+    interval_metrics,
+    minimum_calibration_size,
+    predict_interval,
+)
 
 
 @dataclass(frozen=True)
@@ -93,6 +99,10 @@ class ScientificExperimentReport:
     # passing freeze audit, hash-verified partitions and an image content check.
     freeze_verified: bool = False
     image_content_check: dict[str, object] | None = None
+    # Metrics, conformal calibration, coverage and abstention count patients.
+    n_calibration_patients: int = 0
+    analysis_unit: str = "patient"
+    image_level_diagnostics: dict[str, float] | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -111,6 +121,9 @@ class ScientificExperimentReport:
             "uncertainty": self.uncertainty,
             "abstained_test": self.abstained_test,
             "max_interval_width": self.max_interval_width,
+            "n_calibration_patients": self.n_calibration_patients,
+            "analysis_unit": self.analysis_unit,
+            "image_level_diagnostics": self.image_level_diagnostics,
             "freeze_verified": self.freeze_verified,
             "image_content_check": self.image_content_check,
         }
@@ -194,6 +207,24 @@ def run_scientific_experiment(
     if not identity.passed:
         raise ValueError("Patient/acquisition/sample overlap detected between partitions.")
 
+    # Calibration and evaluation count each patient once. Check, before any
+    # model is built, that the patient is a single measurement unit in those
+    # partitions and that calibration has enough patients for alpha.
+    for name in ("calibration", "test"):
+        frame = partitions[name]
+        target = frame["target_value"].to_numpy(dtype=float)
+        try:
+            aggregate_by_patient(target, target, frame["patient_id"].to_numpy())
+        except ValueError as exc:
+            raise ValueError(f"{name}: {exc}") from exc
+    n_calibration_patients = int(calibration["patient_id"].nunique())
+    if n_calibration_patients < minimum_calibration_size(config.alpha):
+        raise ValueError(
+            f"calibration: {n_calibration_patients} patient(s); split-conformal "
+            f"calibration at alpha={config.alpha:g} needs at least "
+            f"{minimum_calibration_size(config.alpha)} patients."
+        )
+
     models = make_baselines(random_state=config.random_seed)
     if config.model not in models:
         raise ValueError(f"Unknown baseline model: {config.model}")
@@ -210,9 +241,13 @@ def run_scientific_experiment(
     pred_cal = np.asarray(model.predict(x_cal), dtype=float)
     pred_test = np.asarray(model.predict(x_test), dtype=float)
 
-    conformal = fit_split_conformal(y_cal, pred_cal, alpha=config.alpha)
-    lower, upper = predict_interval(pred_test, conformal)
-    uncertainty = interval_metrics(y_test, lower, upper)
+    # Patient-level split conformal: one residual per calibration patient,
+    # one interval per test patient (mean of that patient's image predictions).
+    cal_patients = aggregate_by_patient(y_cal, pred_cal, calibration["patient_id"].to_numpy())
+    test_patients = aggregate_by_patient(y_test, pred_test, test["patient_id"].to_numpy())
+    conformal = fit_split_conformal(cal_patients.y_true, cal_patients.y_pred, alpha=config.alpha)
+    lower, upper = predict_interval(test_patients.y_pred, conformal)
+    uncertainty = interval_metrics(test_patients.y_true, lower, upper)
 
     evaluation = run_quantitative_experiment(
         test,
@@ -262,8 +297,12 @@ def run_scientific_experiment(
             "conformal_quantile": float(conformal.quantile),
             "calibration_rmse": float(conformal.calibration_rmse),
             "calibration_n": int(conformal.n_calibration),
+            "unit": "patient",
+            "aggregation_rule": cal_patients.rule,
         },
         abstained_test=abstained,
+        n_calibration_patients=n_calibration_patients,
+        image_level_diagnostics=evaluation.benchmark.benchmark.image_level_diagnostics,
         max_interval_width=config.max_interval_width,
     )
 

@@ -13,6 +13,7 @@ import json
 import numpy as np
 
 from .cluster_bootstrap import cluster_bootstrap_metric_ci
+from .patient_aggregation import aggregate_by_patient
 from .regression import regression_metrics
 from .statistical_rigor import permutation_test
 
@@ -25,6 +26,11 @@ class BenchmarkReport:
     cluster_ci: dict[str, dict[str, float]]
     permutation: dict[str, dict[str, float]]
     manifest_hash: str
+    # Primary metrics, CIs and permutation tests are computed on one value per
+    # patient. Image-level metrics are kept for diagnosis only.
+    analysis_unit: str = "patient"
+    aggregation_rule: str = ""
+    image_level_diagnostics: dict[str, float] | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -44,7 +50,13 @@ def build_benchmark_report(
     n_permutations: int = 2000,
     random_state: int = 42,
 ) -> BenchmarkReport:
-    """Generate a reproducible statistical benchmark from frozen predictions."""
+    """Generate a reproducible statistical benchmark from frozen predictions.
+
+    Image-level predictions are first reduced to one prediction per patient
+    (``aggregate_by_patient``): every primary metric, bootstrap CI and
+    permutation test counts each patient once, whatever their image count.
+    Image-level metrics are reported separately as diagnostics only.
+    """
     y = np.asarray(y_true, dtype=float).reshape(-1)
     p = np.asarray(y_pred, dtype=float).reshape(-1)
     groups = np.asarray(patient_ids).reshape(-1)
@@ -56,19 +68,22 @@ def build_benchmark_report(
     if not np.isfinite(y).all() or not np.isfinite(p).all():
         raise ValueError("y_true and y_pred must contain only finite values.")
 
+    keys = (
+        "mae",
+        "rmse",
+        "r2",
+        "pearson_r",
+        "bland_altman_bias",
+        "bland_altman_lower",
+        "bland_altman_upper",
+    )
+    image_metrics = regression_metrics(y, p)
+    patients = aggregate_by_patient(y, p, groups)
+    y, p = patients.y_true, patients.y_pred
+    groups = np.asarray(patients.patient_ids, dtype=object)
+
     metrics = regression_metrics(y, p)
-    selected_metrics = {
-        k: float(metrics[k])
-        for k in (
-            "mae",
-            "rmse",
-            "r2",
-            "pearson_r",
-            "bland_altman_bias",
-            "bland_altman_lower",
-            "bland_altman_upper",
-        )
-    }
+    selected_metrics = {k: float(metrics[k]) for k in keys}
 
     cluster_ci = {}
     for metric in ("mae", "rmse", "r2", "pearson_r"):
@@ -101,10 +116,13 @@ def build_benchmark_report(
         }
 
     return BenchmarkReport(
-        n_rows=int(y.size),
-        n_patients=int(np.unique(groups).size),
+        n_rows=int(patients.n_images.sum()),
+        n_patients=patients.n_patients,
         metrics=selected_metrics,
         cluster_ci=cluster_ci,
         permutation=permutation,
         manifest_hash=str(manifest_hash),
+        analysis_unit="patient",
+        aggregation_rule=patients.rule,
+        image_level_diagnostics={k: float(image_metrics[k]) for k in keys},
     )
