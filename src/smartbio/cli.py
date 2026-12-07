@@ -33,24 +33,22 @@ from .roi import (
 from .scientific_experiment import ScientificExperimentConfig, run_scientific_experiment
 from .frozen_protocol import validate_frozen_benchmark_record
 from .exclusions import draft_manifest, prepare_rows
+from .output_policy import OutputPathError, validate_output_paths
 
 # Manifest CSVs: keep identity columns as exact strings (leading zeros).
 IDENTITY_CSV_DTYPE = {column: "string" for column in IDENTITY_COLUMNS}
+OUTPUT_HELP = "New output file/directory; inside a Git repository it must be git-ignored, and existing targets are never overwritten (recommended local root: outputs/local/)."
 
 
-def _is_unignored_in_git(path) -> bool:
-    """True only when path is inside a git work tree and not git-ignored."""
-    import subprocess
-    target = Path(path).resolve()
-    parent = target.parent
-    while not parent.exists():
-        parent = parent.parent
+def _guard_output_paths(command: str, *paths) -> None:
+    """Refuse unsafe or pre-existing outputs before a CLI command writes data."""
     try:
-        result = subprocess.run(["git", "check-ignore", "-q", str(target)],
-                                cwd=parent, capture_output=True)
-    except OSError:
-        return False
-    return result.returncode == 1  # 0 = ignored, 128 = not in a repository
+        validate_output_paths(
+            [path for path in paths if path is not None],
+            command=command,
+        )
+    except OutputPathError as exc:
+        raise SystemExit(str(exc)) from exc
 
 
 _IDENTITY_CSV_COLUMNS = (
@@ -91,23 +89,23 @@ def main():
     p.add_argument("--dataset", required=True)
     p.add_argument("--biomarker", required=True, choices=["hemoglobin","bilirubin"])
     p.add_argument("--unit", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("audit")
     p.add_argument("--metadata", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
     p.add_argument("--exclusions", default=None,
                    help="Local exclusion manifest (SHA-256 based); validated against the files.")
 
     p = sub.add_parser("split")
     p.add_argument("--metadata", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
     p.add_argument("--exclusions", default=None,
                    help="Local exclusion manifest (SHA-256 based); validated against the files.")
 
     p = sub.add_parser("features")
     p.add_argument("--metadata", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
     p.add_argument("--quality-gated", action="store_true",
                    help="Route ROIs through the optical quality gate before feature extraction.")
     p.add_argument("--exclusions", default=None,
@@ -115,47 +113,67 @@ def main():
 
     p = sub.add_parser("exclusions-draft")
     p.add_argument("--metadata", required=True)
-    p.add_argument("--output", required=True,
-                   help="Local manifest path; must be git-ignored (e.g. data/metadata/exclusions/).")
+    p.add_argument(
+        "--output",
+        required=True,
+        help=(
+            "Local manifest path; must be git-ignored if inside the repository. "
+            "Use a new path; existing outputs are never overwritten."
+        ),
+    )
 
     p = sub.add_parser("neojaundice-audit")
     p.add_argument("--csv", required=True)
     p.add_argument("--images", required=True)
-    p.add_argument("--output", required=True, help="Aggregate JSON report (no patient rows).")
-    p.add_argument("--canonical-output", default=None, help="Optional local canonical CSV (never commit).")
+    p.add_argument(
+        "--output",
+        required=True,
+        help=(
+            "Aggregate JSON report (no patient rows). Use a new path; if inside "
+            "the repository it must be git-ignored (recommended: outputs/local/)."
+        ),
+    )
+    p.add_argument(
+        "--canonical-output",
+        default=None,
+        help=(
+            "Optional local canonical CSV. Use a new path; if inside the repository "
+            "it must be git-ignored."
+        ),
+    )
 
     p = sub.add_parser("physics-audit")
     p.add_argument("--metadata", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("sewa-preflight")
     p.add_argument("--metadata", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("fingertip-preflight")
     p.add_argument("--manifest", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("fingertip-video-validate")
     p.add_argument("--manifest", required=True)
     p.add_argument("--video-root", default=None)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("ingest-sewa")
     p.add_argument("--metadata", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("experimental-intake")
     p.add_argument("--manifest", required=True)
     p.add_argument("--data-root", default=None)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
     p.add_argument("--biomarker", required=True, choices=["hemoglobin","bilirubin"])
     p.add_argument("--unit", required=True)
 
     p = sub.add_parser("optical-audit")
     p.add_argument("--metadata", required=True)
     p.add_argument("--data-root", default=None)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
     p.add_argument("--min-valid-fraction", type=float, default=0.80)
 
     p = sub.add_parser("scientific-experiment")
@@ -175,12 +193,12 @@ def main():
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--bootstrap", type=int, default=2000)
     p.add_argument("--permutations", type=int, default=2000)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("quality")
     p.add_argument("--images", required=True)
     p.add_argument("--config", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("freeze-audit")
     p.add_argument("--record", required=True)
@@ -188,7 +206,7 @@ def main():
     p.add_argument("--train", required=True)
     p.add_argument("--calibration", required=True)
     p.add_argument("--test", required=True)
-    p.add_argument("--output", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
 
     args = parser.parse_args()
 
@@ -196,6 +214,7 @@ def main():
         print_schema_report(_read_csv_with_string_identities(args.metadata))
 
     elif args.cmd == "canonicalize":
+        _guard_output_paths("CANONICALIZE", args.output)
         mapping = mapping_from_yaml(args.mapping)
         identity_cols = tuple(
             col
@@ -217,6 +236,7 @@ def main():
         result.to_csv(args.output, index=False)
 
     elif args.cmd == "audit":
+        _guard_output_paths("AUDIT", args.output)
         out = Path(args.output); out.mkdir(parents=True, exist_ok=True)
         df = read_canonical_csv(args.metadata)
         validation = validate_canonical(df)
@@ -302,6 +322,12 @@ def main():
         except ValueError as exc:
             raise SystemExit(f"SPLIT REFUSED: {exc}") from exc
         print(json.dumps({"exclusions": exclusion_summary}, indent=2))
+        output_paths = [
+            Path(f"{args.output}_{biomarker}_{partition}.csv")
+            for biomarker in sorted(df["biomarker"].dropna().astype(str).unique())
+            for partition in ("train", "validation", "test")
+        ]
+        _guard_output_paths("SPLIT", *output_paths)
         base = Path(args.output)
         base.parent.mkdir(parents=True, exist_ok=True)
         for biomarker, part in df.groupby("biomarker"):
@@ -312,6 +338,7 @@ def main():
             te.to_csv(f"{args.output}_{biomarker}_test.csv", index=False)
 
     elif args.cmd == "features":
+        _guard_output_paths("FEATURES", args.output)
         df = read_canonical_csv(args.metadata)
         if args.exclusions and "patient_id" not in df.columns:
             raise SystemExit("FEATURES REFUSED: patient_id is required to apply an exclusion manifest.")
@@ -328,13 +355,22 @@ def main():
 
     elif args.cmd == "exclusions-draft":
         out = Path(args.output)
-        if _is_unignored_in_git(out):
-            raise SystemExit(
-                "EXCLUSIONS DRAFT REFUSED: the output path is tracked by git; keep the real "
-                "manifest local in a git-ignored folder such as data/metadata/exclusions/."
-            )
-        if out.exists():
-            raise SystemExit("EXCLUSIONS DRAFT REFUSED: output exists; a reviewed manifest is never overwritten.")
+        try:
+            _guard_output_paths("EXCLUSIONS DRAFT", out)
+        except SystemExit as exc:
+            message = str(exc)
+            if "output already exists" in message:
+                raise SystemExit(
+                    "EXCLUSIONS DRAFT REFUSED: output exists; a reviewed manifest "
+                    "is never overwritten."
+                ) from exc
+            if "not git-ignored" in message:
+                raise SystemExit(
+                    "EXCLUSIONS DRAFT REFUSED: the output path is tracked by git or "
+                    "is not git-ignored; keep the real manifest local in a "
+                    "git-ignored folder such as data/metadata/exclusions/."
+                ) from exc
+            raise
         draft = draft_manifest(read_canonical_csv(args.metadata))
         out.parent.mkdir(parents=True, exist_ok=True)
         draft.to_csv(out, index=False)
@@ -346,6 +382,9 @@ def main():
         }, indent=2))
 
     elif args.cmd == "neojaundice-audit":
+        _guard_output_paths(
+            "NEOJAUNDICE AUDIT", args.output, args.canonical_output
+        )
         from .neojaundice_audit import audit_neojaundice
         report = audit_neojaundice(args.csv, args.images, canonical_output=args.canonical_output)
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
@@ -353,6 +392,7 @@ def main():
         print(json.dumps(report, indent=2))
 
     elif args.cmd == "sewa-preflight":
+        _guard_output_paths("SEWA PREFLIGHT", args.output)
         report = preflight_sewa(load_metadata_table(args.metadata))
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_text(json.dumps(report.to_dict(), indent=2), encoding="utf-8")
@@ -361,6 +401,7 @@ def main():
             raise SystemExit("SEWA PREFLIGHT NOT READY: downstream quantitative gates remain closed.")
 
     elif args.cmd == "fingertip-preflight":
+        _guard_output_paths("FINGERTIP PREFLIGHT", args.output)
         report = preflight_fingertip(load_metadata_table(args.manifest, csv_dtype=IDENTITY_CSV_DTYPE))
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_text(json.dumps(report.to_dict(), indent=2), encoding="utf-8")
@@ -369,6 +410,7 @@ def main():
             raise SystemExit("FINGERTIP PREFLIGHT NOT READY: downstream quantitative gates remain closed.")
 
     elif args.cmd == "fingertip-video-validate":
+        _guard_output_paths("FINGERTIP VIDEO VALIDATION", args.output)
         manifest = load_metadata_table(args.manifest, csv_dtype=IDENTITY_CSV_DTYPE)
         report = validate_fingertip_videos(manifest, video_root=args.video_root)
         out = Path(args.output)
@@ -395,6 +437,7 @@ def main():
             )
 
     elif args.cmd == "ingest-sewa":
+        _guard_output_paths("SEWA INGESTION", args.output)
         result = ingest_sewa_local(args.metadata, output_path=args.output)
         print(json.dumps({
             "records": int(len(result)),
@@ -405,6 +448,7 @@ def main():
         }, indent=2))
 
     elif args.cmd == "experimental-intake":
+        _guard_output_paths("EXPERIMENTAL INTAKE", args.output)
         manifest = load_metadata_table(args.manifest, csv_dtype=IDENTITY_CSV_DTYPE)
         report = audit_experimental_intake(
             manifest,
@@ -427,6 +471,7 @@ def main():
             raise SystemExit("EXPERIMENTAL INTAKE FAILED: quantitative analysis remains closed.")
 
     elif args.cmd == "optical-audit":
+        _guard_output_paths("OPTICAL AUDIT", args.output)
         df = read_canonical_csv(args.metadata)
         required = {"image_path", "biomarker", "roi_type", "roi_x0", "roi_y0", "roi_x1", "roi_y1"}
         missing = required - set(df.columns)
@@ -492,6 +537,7 @@ def main():
             raise SystemExit("OPTICAL AUDIT FAILED: quantitative optical preprocessing remains closed.")
 
     elif args.cmd == "scientific-experiment":
+        _guard_output_paths("SCIENTIFIC EXPERIMENT", args.output)
         features = tuple(x.strip() for x in args.features.split(",") if x.strip())
         if not features:
             raise SystemExit("SCIENTIFIC EXPERIMENT FAILED: at least one feature is required.")
@@ -525,9 +571,10 @@ def main():
         print(json.dumps(report.to_dict(), indent=2))
 
     elif args.cmd == "quality":
+        out = Path(args.output)
+        _guard_output_paths("QUALITY AUDIT", out)
         image_root = Path(args.images)
         config_path = Path(args.config)
-        out = Path(args.output)
         out.mkdir(parents=True, exist_ok=True)
 
         if not image_root.exists():
@@ -594,6 +641,7 @@ def main():
         print(json.dumps(summary, indent=2))
 
     elif args.cmd == "freeze-audit":
+        _guard_output_paths("FREEZE AUDIT", args.output)
         try:
             record = json.loads(Path(args.record).read_text(encoding="utf-8"))
             report = validate_frozen_benchmark_record(
@@ -615,6 +663,7 @@ def main():
             raise SystemExit("FREEZE AUDIT FAILED: frozen benchmark execution remains closed.")
 
     elif args.cmd == "physics-audit":
+        _guard_output_paths("PHYSICS AUDIT", args.output)
         df = read_canonical_csv(args.metadata)
         records = []
         for _, row in df.iterrows():

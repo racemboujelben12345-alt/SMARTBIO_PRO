@@ -79,7 +79,7 @@ Then:
 ```bash
 python -m smartbio.cli audit \
   --metadata data/canonical/hb.csv \
-  --output reports/data_audit/hb
+  --output outputs/local/hb_audit_20261207
 ```
 
 Only if the audit passes:
@@ -92,8 +92,29 @@ python -m smartbio.cli split \
 # Physics/acquisition audit before quantitative optical modeling
 python -m smartbio.cli physics-audit \
   --metadata data/canonical/hb.csv \
-  --output reports/data_audit/hb/physics_audit.json
+  --output outputs/local/hb_physics_audit_20261207.json
 ```
+
+## Local output path safety
+
+All CLI commands that generate files or report directories validate their output paths before writing:
+
+- A new output created **inside the repository** must be covered by a Git ignore rule.
+- Existing files and directories are never overwritten. Use a new run-specific name for each report.
+- Output paths outside the repository are also supported.
+- The recommended local artifact root is `outputs/local/`; the repository already ignores the complete `outputs/` directory.
+- Raw source images and source metadata remain inputs only. The CLI explicitly refuses output targets under `data/raw/`, even though that directory is Git-ignored.
+
+Use repository-relative paths with forward slashes. The same examples work from Git Bash and Windows PowerShell when the current directory is the repository root:
+
+```bash
+python -m smartbio.cli neojaundice-audit \
+  --csv data/raw/neojaundice/chd_jaundice_published_2.csv \
+  --images data/raw/neojaundice/images \
+  --output outputs/local/neojaundice_audit_run_01.json
+```
+
+For a rerun, choose a new name such as `neojaundice_audit_run_02.json`. The CLI deliberately refuses to overwrite an earlier report or canonical output.
 
 ## Biophysical rules
 
