@@ -81,18 +81,18 @@ export default function AuthScreen() {
         });
         if (result.needsEmailConfirmation) {
           setSuccessMessage(
-            "Your account is created. Please open the confirmation link sent to your email before signing in.",
+            t("Your account is created. Please open the confirmation link sent to your email before signing in."),
           );
           setMode("signin");
         } else {
-          setSuccessMessage("Your account is ready.");
+          setSuccessMessage(t("Your account is ready."));
         }
       }
     } catch (error) {
       setErrorMessage(
         error instanceof Error
-          ? error.message
-          : "Unable to complete sign-in. Please try again.",
+          ? t(error.message)
+          : t("Unable to complete sign-in. Please try again."),
       );
     } finally {
       setSubmitting(false);
@@ -108,8 +108,8 @@ export default function AuthScreen() {
     } catch (error) {
       setErrorMessage(
         error instanceof Error
-          ? error.message
-          : "Google sign-in could not be completed.",
+          ? t(error.message)
+          : t("Google sign-in could not be completed."),
       );
     } finally {
       setGoogleSubmitting(false);
@@ -123,7 +123,7 @@ export default function AuthScreen() {
     const emailError = validateEmailInput(email);
     if (emailError) {
       setErrorMessage(
-        "Enter your account email above first, then choose Forgot password.",
+        t("Enter your account email above first, then choose Forgot password."),
       );
       return;
     }
@@ -137,8 +137,8 @@ export default function AuthScreen() {
     } catch (error) {
       setErrorMessage(
         error instanceof Error
-          ? error.message
-          : "Could not send password reset email.",
+          ? t(error.message)
+          : t("Could not send password reset email."),
       );
     } finally {
       setResettingPassword(false);
@@ -203,7 +203,7 @@ export default function AuthScreen() {
         {successMessage ? (
           <StatusBanner
             tone="success"
-            title={mode === "signin" ? "Check your inbox" : "Account ready"}
+            title={mode === "signin" ? t("Check your inbox") : t("Account ready")}
             message={successMessage}
           />
         ) : null}
