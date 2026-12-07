@@ -196,8 +196,8 @@ export default function HomeScreen() {
             </Text>
             <Text style={styles.summaryHint}>
               {overview
-                ? "Detected in local Python outputs"
-                : "Available when local API is running"}
+                ? t("Detected in local Python outputs")
+                : t("Available when local API is running")}
             </Text>
           </View>
 
