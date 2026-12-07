@@ -5,7 +5,7 @@
     "scheme": "smartbio",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
@@ -14,13 +14,17 @@
     "android": {
       "package": "org.smartbio.pro",
       "adaptiveIcon": {
-        "backgroundColor": "#071421"
+        "backgroundColor": "#F7F4EE"
       }
     },
     "web": {
       "bundler": "metro",
-      "name": "SMARTBIO",
-      "shortName": "SMARTBIO"
+      "output": "single",
+      "name": "SMARTBIO PRO",
+      "shortName": "SMARTBIO",
+      "description": "SMARTBIO PRO — Optical biomarker research companion",
+      "backgroundColor": "#F7F4EE",
+      "themeColor": "#0F4C4C"
     },
     "plugins": [
       "expo-router",
@@ -30,7 +34,9 @@
           "cameraPermission": "Allow SMARTBIO to capture research images on this device.",
           "recordAudioAndroid": false
         }
-      ]
+      ],
+      "expo-secure-store",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true

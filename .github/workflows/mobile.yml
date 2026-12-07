@@ -45,6 +45,10 @@ jobs:
           NODE
       - name: Type-check mobile and API
         run: npm run typecheck
+      - name: Build API
+        run: npm run build --workspace=@smartbio/api
+      - name: Run workspace tests
+        run: npm test
       - name: Export responsive web build
         working-directory: apps/mobile
         run: npx expo export --platform web --output-dir ../../web-build

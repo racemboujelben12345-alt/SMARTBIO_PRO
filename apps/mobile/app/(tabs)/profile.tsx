@@ -1,11 +1,409 @@
-import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { Activity, BookOpen, Code2, LockKeyhole, ShieldCheck } from "lucide-react-native";
-import { palette } from "../../src/theme/tokens";
+import { useEffect, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { LockKeyhole, LogOut, ShieldCheck } from "lucide-react-native";
+import { ScreenShell } from "../../src/components/ScreenShell";
+import {
+  ActionButton,
+  Eyebrow,
+  FormField,
+  HairlineDivider,
+  Panel,
+  SectionTitle,
+  StatusBanner,
+  StatusPill,
+} from "../../src/components/UiPrimitives";
+import { useAuth } from "../../src/context/AuthContext";
+import { palette, radii, typography } from "../../src/theme/tokens";
 
-export default function ProfileScreen(){return <ScrollView style={s.page} contentContainerStyle={s.content}>
-  <Text style={s.kicker}>APPLICATION</Text><Text style={s.title}>SMARTBIO</Text><Text style={s.copy}>A mobile-first research companion for quality-aware optical biomarker exploration.</Text>
-  <View style={s.brandCard}><View style={s.logo}><Activity color="#06202B" size={27}/></View><Text style={s.brand}>SMARTBIO PRO</Text><Text style={s.version}>MOBILE CLIENT · 1.0.0</Text></View>
-  {[["Research framework","Hb and bilirubin are maintained as separate branches",BookOpen],["Privacy by design","Raw research images are not uploaded by this starter client",LockKeyhole],["Scientific safeguards","Not a medical device; no diagnostic decisions",ShieldCheck],["Technology","Expo · React Native · TypeScript · Node.js",Code2]].map(([title,description,Icon]:any)=><View style={s.row} key={title}><Icon color={palette.teal} size={19}/><View style={{flex:1}}><Text style={s.rowTitle}>{title}</Text><Text style={s.rowCopy}>{description}</Text></View></View>)}
-  <Text style={s.foot}>BUILT FOR RESEARCH · NOT FOR CLINICAL USE</Text>
-</ScrollView>}
-const s=StyleSheet.create({page:{flex:1,backgroundColor:palette.background},content:{padding:24,gap:16},kicker:{color:palette.teal,fontSize:10,fontWeight:"800",letterSpacing:1.4,marginTop:12},title:{color:palette.text,fontSize:29,fontWeight:"900"},copy:{color:palette.muted,fontSize:13,lineHeight:20},brandCard:{alignItems:"center",padding:25,backgroundColor:palette.surface,borderRadius:23,borderColor:palette.border,borderWidth:1,gap:8},logo:{width:58,height:58,borderRadius:19,backgroundColor:palette.teal,alignItems:"center",justifyContent:"center",marginBottom:4},brand:{color:palette.text,fontSize:18,fontWeight:"900",letterSpacing:2},version:{color:palette.muted,fontSize:9,fontWeight:"800",letterSpacing:1.3},row:{flexDirection:"row",alignItems:"center",gap:14,backgroundColor:palette.surface,padding:16,borderRadius:16,borderWidth:1,borderColor:palette.border},rowTitle:{color:palette.text,fontSize:12,fontWeight:"800"},rowCopy:{color:palette.muted,fontSize:10,lineHeight:16,marginTop:4},foot:{color:"#607786",fontSize:8,fontWeight:"800",letterSpacing:1.1,textAlign:"center",marginTop:8}});
+export default function ProfileScreen() {
+  const {
+    user,
+    profile,
+    profileSyncWarning,
+    authProvider,
+    updateProfile,
+    updatePassword,
+    signOut,
+  } = useAuth();
+
+  const [fullName, setFullName] = useState(profile?.fullName ?? "");
+  const [organization, setOrganization] = useState(profile?.organization ?? "");
+  const [role, setRole] = useState(profile?.role ?? "");
+
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileMessage, setProfileMessage] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFullName(profile?.fullName ?? "");
+    setOrganization(profile?.organization ?? "");
+    setRole(profile?.role ?? "");
+  }, [profile]);
+
+  const handleSaveProfile = async () => {
+    setProfileMessage(null);
+    setProfileError(null);
+
+    if (fullName.trim().length < 2) {
+      setProfileError("Please enter your name (at least 2 characters).");
+      return;
+    }
+
+    setSavingProfile(true);
+    try {
+      await updateProfile({ fullName, organization, role });
+      setProfileMessage("Your profile details have been saved.");
+    } catch (error) {
+      setProfileError(
+        error instanceof Error ? error.message : "Could not save profile.",
+      );
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleUpdatePassword = async () => {
+    setPasswordMessage(null);
+    setPasswordError(null);
+
+    if (newPassword.length < 8) {
+      setPasswordError("Please choose a password with at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("The two passwords do not match.");
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      await updatePassword(newPassword);
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordMessage("Your password has been updated.");
+    } catch (error) {
+      setPasswordError(
+        error instanceof Error ? error.message : "Could not update password.",
+      );
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setSignOutError(null);
+    setSigningOut(true);
+    try {
+      await signOut();
+    } catch (error) {
+      setSignOutError(
+        error instanceof Error ? error.message : "Could not sign out.",
+      );
+      setSigningOut(false);
+    }
+  };
+
+  const initials = (fullName.trim() || user?.email?.trim() || "SB")
+    .slice(0, 2)
+    .toUpperCase();
+
+  return (
+    <ScreenShell keyboardAware>
+      <View style={styles.header}>
+        <Eyebrow>Account</Eyebrow>
+        <Text style={styles.title}>Profile & privacy</Text>
+        <Text style={styles.subtitle}>
+          Manage your researcher information, sign-in security, and active session.
+        </Text>
+      </View>
+
+      <Panel style={styles.identityCard}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{initials}</Text>
+        </View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={styles.identityName}>
+            {profile?.fullName?.trim() || "SMARTBIO Researcher"}
+          </Text>
+          <Text style={styles.identityEmail}>{user?.email || "Signed in"}</Text>
+          <View style={styles.badgeRow}>
+            <StatusPill
+              label={
+                authProvider === "google" ? "Google account" : "Email sign-in"
+              }
+              tone="teal"
+            />
+            <StatusPill label="Session active" tone="sage" />
+          </View>
+        </View>
+      </Panel>
+
+      {profileSyncWarning ? (
+        <StatusBanner
+          tone="warning"
+          title="Database sync pending"
+          message={profileSyncWarning}
+        />
+      ) : null}
+
+      <Panel style={styles.section}>
+        <SectionTitle subtitle="Optional organization and role details help keep team workspaces clear.">
+          Personal details
+        </SectionTitle>
+
+        <FormField
+          label="Email address"
+          value={user?.email ?? ""}
+          editable={false}
+          helperText="Used to sign in to your SMARTBIO account."
+          style={styles.readOnlyInput}
+        />
+
+        <FormField
+          label="Full name"
+          placeholder="Your name"
+          value={fullName}
+          onChangeText={setFullName}
+          autoCapitalize="words"
+        />
+
+        <FormField
+          label="Organization (optional)"
+          placeholder="Clinic, hospital, or university"
+          value={organization}
+          onChangeText={setOrganization}
+        />
+
+        <FormField
+          label="Role (optional)"
+          placeholder="e.g., Clinical Coordinator, Researcher"
+          value={role}
+          onChangeText={setRole}
+        />
+
+        {profileError ? (
+          <StatusBanner tone="error" message={profileError} />
+        ) : null}
+        {profileMessage ? (
+          <StatusBanner tone="success" message={profileMessage} />
+        ) : null}
+
+        <ActionButton
+          label="Save changes"
+          loading={savingProfile}
+          onPress={handleSaveProfile}
+        />
+      </Panel>
+
+      <Panel style={styles.section}>
+        <SectionTitle subtitle="Manage how you sign in and how your research records are protected.">
+          Security & data care
+        </SectionTitle>
+
+        {authProvider === "google" ? (
+          <StatusBanner
+            tone="info"
+            title="Signed in with Google"
+            message="Your password and two-step verification are managed through your Google account."
+          />
+        ) : (
+          <View style={styles.passwordGroup}>
+            <FormField
+              label="New password"
+              placeholder="At least 8 characters"
+              value={newPassword}
+              onChangeText={setNewPassword}
+              secureTextEntry
+              autoCapitalize="none"
+            />
+            <FormField
+              label="Confirm new password"
+              placeholder="Re-enter new password"
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              secureTextEntry
+              autoCapitalize="none"
+            />
+            {passwordError ? (
+              <StatusBanner tone="error" message={passwordError} />
+            ) : null}
+            {passwordMessage ? (
+              <StatusBanner tone="success" message={passwordMessage} />
+            ) : null}
+            <ActionButton
+              label="Update password"
+              variant="secondary"
+              loading={savingPassword}
+              onPress={handleUpdatePassword}
+              icon={<LockKeyhole color={palette.teal} size={16} />}
+            />
+          </View>
+        )}
+
+        <HairlineDivider />
+
+        <View style={styles.privacyBox}>
+          <ShieldCheck color={palette.sage} size={18} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.privacyTitle}>How your data is handled</Text>
+            <Text style={styles.privacyText}>
+              Your profile is stored separately from capture records using Row Level Security. Photos taken in Capture remain on your device and are never uploaded.
+            </Text>
+          </View>
+        </View>
+      </Panel>
+
+      <Panel style={styles.section}>
+        <SectionTitle>Sign out</SectionTitle>
+        {signOutError ? (
+          <StatusBanner tone="error" message={signOutError} />
+        ) : null}
+
+        {confirmSignOut ? (
+          <View style={styles.confirmBox}>
+            <Text style={styles.confirmCopy}>
+              Sign out of SMARTBIO on this device?
+            </Text>
+            <View style={styles.confirmButtons}>
+              <View style={{ flex: 1 }}>
+                <ActionButton
+                  label="Stay signed in"
+                  variant="secondary"
+                  disabled={signingOut}
+                  onPress={() => setConfirmSignOut(false)}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <ActionButton
+                  label="Confirm sign out"
+                  variant="danger"
+                  loading={signingOut}
+                  onPress={handleSignOut}
+                  icon={<LogOut color={palette.terracottaText} size={16} />}
+                />
+              </View>
+            </View>
+          </View>
+        ) : (
+          <ActionButton
+            label="Sign out"
+            variant="danger"
+            onPress={() => setConfirmSignOut(true)}
+            icon={<LogOut color={palette.terracottaText} size={16} />}
+          />
+        )}
+      </Panel>
+
+      <Text style={styles.foot}>
+        SMARTBIO PRO · Research Prototype · Not for Clinical Diagnosis
+      </Text>
+    </ScreenShell>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: {
+    gap: 5,
+  },
+  title: {
+    color: palette.text,
+    fontFamily: typography.serif,
+    fontSize: 28,
+    fontWeight: "600",
+    letterSpacing: -0.3,
+  },
+  subtitle: {
+    color: palette.muted,
+    fontSize: 13,
+    lineHeight: 20,
+  },
+  identityCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
+  },
+  avatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: palette.teal,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: {
+    color: palette.tealText,
+    fontSize: 18,
+    fontWeight: "700",
+  },
+  identityName: {
+    color: palette.text,
+    fontFamily: typography.serif,
+    fontSize: 19,
+    fontWeight: "600",
+  },
+  identityEmail: {
+    color: palette.muted,
+    fontSize: 13,
+  },
+  badgeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginTop: 4,
+  },
+  section: {
+    gap: 16,
+  },
+  readOnlyInput: {
+    opacity: 0.72,
+  },
+  passwordGroup: {
+    gap: 12,
+  },
+  privacyBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    padding: 14,
+    borderRadius: radii.input,
+    backgroundColor: palette.sageSoft,
+  },
+  privacyTitle: {
+    color: palette.text,
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  privacyText: {
+    color: palette.muted,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  confirmBox: {
+    gap: 10,
+  },
+  confirmCopy: {
+    color: palette.text,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  confirmButtons: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  foot: {
+    color: palette.subtle,
+    fontSize: 11,
+    textAlign: "center",
+    marginTop: 4,
+  },
+});

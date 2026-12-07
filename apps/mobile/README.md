@@ -1,13 +1,14 @@
 # SMARTBIO mobile client
 
-Cross-platform mobile application built with Expo, React Native and TypeScript. The same application targets Android, iOS and the web.
+Cross-platform research application built with Expo, React Native, Expo Router, Supabase Auth, and TypeScript targeting Android, iOS, and Web.
 
-## Run
+## Run locally
 
-From the repository root:
+From the repository root (`SMARTBIO_PRO-mobile`):
 
 ```bash
 npm install
+# Configure apps/api/.env and apps/mobile/.env from .env.example
 npm run dev:api
 ```
 
@@ -17,15 +18,14 @@ In a second terminal:
 npm run dev:mobile
 ```
 
-Use the Expo CLI to open Android, iOS or web. For a physical phone, set `EXPO_PUBLIC_API_URL` to the development computer's LAN IP and port 4000 (not `localhost`).
+## Workflows
 
-## Design and navigation
+- **Authentication (`/auth`):** Email/password registration and sign-in, Google OAuth, persistent sessions (`expo-secure-store` on native, `localStorage` on web), and protected navigation.
+- **Home:** Workspace overview, authenticated API connection status, saved session count, and quick workflow navigation.
+- **Capture:** Biomarker branch (`Hemoglobin` / `Bilirubin`) + anatomical site (`TARGET_ROIS` contract) + lighting metadata, local device camera capture (images never leave the device), and non-identifying session logging.
+- **Research:** Authenticated Node API artifact inventory, private researcher capture session history, scientific readiness checklist, and Python engine status.
+- **Profile:** Minimal researcher profile (`name`, `email`, optional `organization` and `role`), password update, security summary, and sign-out.
 
-- Dark research-workbench visual system with teal signal accents
-- Responsive layouts for phone, tablet and browser widths
-- Home, Capture, Research, Quality and Profile tabs
-- Lucide iconography and reusable color/radius tokens
+## Deployment & configuration
 
-## Current implementation boundary
-
-This is the first application shell. Camera capture, secure authentication, ROI drawing, model inference and patient-level data workflows are not wired yet. The API currently exposes health and a local artifact inventory summary only. No clinical estimates or fabricated research metrics are shown.
+See [../../docs/MOBILE_SUPABASE_AND_DEPLOYMENT.md](../../docs/MOBILE_SUPABASE_AND_DEPLOYMENT.md) for Supabase RLS setup, Google OAuth configuration, `expo export --platform web`, and `eas.json` build profiles.
