@@ -26,6 +26,23 @@ jobs:
           node-version: 22
       - name: Install workspace dependencies
         run: npm install
+      - name: Report dependency audit findings
+        run: |
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node - <<'NODE'
+          const report = require(process.env.RUNNER_TEMP + "/npm-audit.json");
+          console.log("Vulnerability summary:", JSON.stringify(report.metadata?.vulnerabilities || {}));
+          for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+            console.log(JSON.stringify({
+              package: name,
+              severity: item.severity,
+              direct: item.isDirect,
+              range: item.range,
+              fixAvailable: item.fixAvailable,
+              via: item.via.map((v) => typeof v === "string" ? v : v.title)
+            }));
+          }
+          NODE
       - name: Type-check mobile and API
         run: npm run typecheck
       - name: Export responsive web build
