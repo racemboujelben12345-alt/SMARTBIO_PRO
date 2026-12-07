@@ -30,6 +30,7 @@ import {
   type ResearchSession,
 } from "../../src/lib/types";
 import { palette, radii, typography } from "../../src/theme/tokens";
+import { useLanguage } from "../../src/i18n/LanguageContext";
 
 const FALLBACK_SAFEGUARDS = [
   {
@@ -69,6 +70,7 @@ function formatBytes(bytes: number): string {
 }
 
 export default function ResearchScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const { session, user } = useAuth();
 
@@ -174,21 +176,21 @@ export default function ResearchScreen() {
   return (
     <ScreenShell refreshing={refreshing} onRefresh={onRefresh}>
       <View style={styles.header}>
-        <Eyebrow>Research & results</Eyebrow>
-        <Text style={styles.title}>Research observatory</Text>
+        <Eyebrow>{t("Research & results")}</Eyebrow>
+        <Text style={styles.title}>{t("Research observatory")}</Text>
         <Text style={styles.subtitle}>
-          A transparent view of your capture records, scientific safeguards, and local research files.
+          {t("A transparent view of your capture records, scientific safeguards, and local research files.")}
         </Text>
       </View>
 
       <Panel style={styles.sectionPanel}>
-        <SectionTitle subtitle="SMARTBIO clearly distinguishes available study checks from features still in development.">
-          Results & readiness status
+        <SectionTitle subtitle={t("SMARTBIO clearly distinguishes available study checks from features still in development.")}>
+          {t("Results & readiness status")}
         </SectionTitle>
 
         <StatusBanner
           tone="warning"
-          title="No automated biomarker results yet"
+          title={t("No automated biomarker results yet")}
           message="This application does not compute Hemoglobin or Bilirubin values. Image quality review is pending, and scientific analysis remains in the Python research pipeline."
         />
 
@@ -220,8 +222,8 @@ export default function ResearchScreen() {
       <Panel style={styles.sectionPanel}>
         <View style={styles.sectionHeadRow}>
           <View style={{ flex: 1 }}>
-            <SectionTitle subtitle="Private acquisition metadata saved by you. Photos remain on your device.">
-              Your recorded captures
+            <SectionTitle subtitle={t("Private acquisition metadata saved by you. Photos remain on your device.")}>
+              {t("Your recorded captures")}
             </SectionTitle>
           </View>
           <StatusPill label={`${sessions.length} saved`} tone="teal" />
@@ -230,7 +232,7 @@ export default function ResearchScreen() {
         {sessionsError ? (
           <StatusBanner
             tone="info"
-            title="Could not load records"
+            title={t("Could not load records")}
             message={sessionsError}
             actionLabel="Try again"
             onAction={loadSessions}
@@ -240,11 +242,11 @@ export default function ResearchScreen() {
         {loadingSessions ? (
           <View style={styles.loadingRow}>
             <ActivityIndicator color={palette.teal} />
-            <Text style={styles.itemBody}>Loading your recorded captures…</Text>
+            <Text style={styles.itemBody}>{t("Loading your recorded captures…")}</Text>
           </View>
         ) : sessions.length === 0 ? (
           <EmptyState
-            title="No capture records yet"
+            title={t("No capture records yet")}
             message="Use the Capture tab to document your first Hemoglobin or Bilirubin session."
             actionLabel="Start a capture"
             onAction={() => router.push("/(tabs)/capture")}
@@ -284,23 +286,23 @@ export default function ResearchScreen() {
                     ) : null}
 
                     <View style={styles.pillRow}>
-                      <StatusPill label="Quality: Pending" tone="amber" />
-                      <StatusPill label="Analysis: Unavailable" tone="neutral" />
+                      <StatusPill label={t("Quality: Pending")} tone="amber" />
+                      <StatusPill label={t("Analysis: Unavailable")} tone="neutral" />
                     </View>
 
                     {confirming ? (
                       <View style={styles.confirmBox}>
                         <Text style={styles.confirmPrompt}>
-                          Remove this capture record from your log?
+                          {t("Remove this capture record from your log?")}
                         </Text>
                         <View style={styles.confirmActions}>
                           <ActionButton
-                            label="Keep"
+                            label={t("Keep")}
                             variant="secondary"
                             onPress={() => setConfirmDeleteId(null)}
                           />
                           <ActionButton
-                            label="Remove"
+                            label={t("Remove")}
                             variant="danger"
                             loading={deletingId === item.id}
                             onPress={() => handleDeleteSession(item.id)}
@@ -310,12 +312,12 @@ export default function ResearchScreen() {
                     ) : (
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Remove capture record"
+                        accessibilityLabel={t("Remove capture record")}
                         onPress={() => setConfirmDeleteId(item.id)}
                         style={styles.removeLink}
                       >
                         <Trash2 color={palette.subtle} size={14} />
-                        <Text style={styles.removeLinkText}>Remove record</Text>
+                        <Text style={styles.removeLinkText}>{t("Remove record")}</Text>
                       </Pressable>
                     )}
                   </View>
@@ -329,13 +331,13 @@ export default function ResearchScreen() {
       <Panel style={styles.sectionPanel}>
         <View style={styles.sectionHeadRow}>
           <View style={{ flex: 1 }}>
-            <SectionTitle subtitle="Summary of output files produced locally by the Python research engine.">
-              Local research files
+            <SectionTitle subtitle={t("Summary of output files produced locally by the Python research engine.")}>
+              {t("Local research files")}
             </SectionTitle>
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Refresh local research files"
+            accessibilityLabel={t("Refresh local research files")}
             onPress={loadApi}
             style={styles.iconButton}
           >
@@ -346,12 +348,12 @@ export default function ResearchScreen() {
         {loadingApi ? (
           <View style={styles.loadingRow}>
             <ActivityIndicator color={palette.teal} />
-            <Text style={styles.itemBody}>Checking local research server…</Text>
+            <Text style={styles.itemBody}>{t("Checking local research server…")}</Text>
           </View>
         ) : apiError ? (
           <StatusBanner
             tone="info"
-            title="Local server not connected"
+            title={t("Local server not connected")}
             message={`${apiError} Start the Node.js API locally when you want to view output file counts.`}
             actionLabel="Check again"
             onAction={loadApi}
@@ -377,7 +379,7 @@ export default function ResearchScreen() {
           </View>
         ) : (
           <EmptyState
-            title="No local report files found"
+            title={t("No local report files found")}
             message={
               overview?.message ||
               "When you run experiments in the Python research package, summary file counts appear here without exposing patient records."
