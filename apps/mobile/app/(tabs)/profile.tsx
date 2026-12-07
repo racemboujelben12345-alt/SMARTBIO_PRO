@@ -123,10 +123,10 @@ export default function ProfileScreen() {
   return (
     <ScreenShell keyboardAware>
       <View style={styles.header}>
-        <Eyebrow>Account</Eyebrow>
-        <Text style={styles.title}>Profile & privacy</Text>
+        <Eyebrow>{t("Account")}</Eyebrow>
+        <Text style={styles.title}>{t("Profile & privacy")}</Text>
         <Text style={styles.subtitle}>
-          Manage your researcher information, sign-in security, and active session.
+          {t("Manage your researcher information, sign-in security, and active session.")}
         </Text>
       </View>
 
@@ -163,7 +163,7 @@ export default function ProfileScreen() {
               }
               tone="teal"
             />
-            <StatusPill label="Session active" tone="sage" />
+            <StatusPill label={t("Session active")} tone="sage" />
           </View>
         </View>
       </Panel>
@@ -171,42 +171,42 @@ export default function ProfileScreen() {
       {profileSyncWarning ? (
         <StatusBanner
           tone="warning"
-          title="Database sync pending"
+          title={t("Database sync pending")}
           message={profileSyncWarning}
         />
       ) : null}
 
       <Panel style={styles.section}>
-        <SectionTitle subtitle="Optional organization and role details help keep team workspaces clear.">
-          Personal details
+        <SectionTitle subtitle={t("Optional organization and role details help keep team workspaces clear.")}>
+          {t("Personal details")}
         </SectionTitle>
 
         <FormField
-          label="Email address"
+          label={t("Email address")}
           value={user?.email ?? ""}
           editable={false}
-          helperText="Used to sign in to your SMARTBIO account."
+          helperText={t("Used to sign in to your SMARTBIO account.")}
           style={styles.readOnlyInput}
         />
 
         <FormField
-          label="Full name"
-          placeholder="Your name"
+          label={t("Full name")}
+          placeholder={t("Your name")}
           value={fullName}
           onChangeText={setFullName}
           autoCapitalize="words"
         />
 
         <FormField
-          label="Organization (optional)"
-          placeholder="Clinic, hospital, or university"
+          label={t("Organization (optional)")}
+          placeholder={t("Clinic, hospital, or university")}
           value={organization}
           onChangeText={setOrganization}
         />
 
         <FormField
-          label="Role (optional)"
-          placeholder="e.g., Clinical Coordinator, Researcher"
+          label={t("Role (optional)")}
+          placeholder={t("e.g., Clinical Coordinator, Researcher")}
           value={role}
           onChangeText={setRole}
         />
@@ -219,28 +219,28 @@ export default function ProfileScreen() {
         ) : null}
 
         <ActionButton
-          label="Save changes"
+          label={t("Save changes")}
           loading={savingProfile}
           onPress={handleSaveProfile}
         />
       </Panel>
 
       <Panel style={styles.section}>
-        <SectionTitle subtitle="Manage how you sign in and how your research records are protected.">
-          Security & data care
+        <SectionTitle subtitle={t("Manage how you sign in and how your research records are protected.")}>
+          {t("Security & data care")}
         </SectionTitle>
 
         {authProvider === "google" ? (
           <StatusBanner
             tone="info"
-            title="Signed in with Google"
+            title={t("Signed in with Google")}
             message="Your password and two-step verification are managed through your Google account."
           />
         ) : (
           <View style={styles.passwordGroup}>
             <FormField
-              label="New password"
-              placeholder="At least 8 characters"
+              label={t("New password")}
+              placeholder={t("At least 8 characters")}
               value={newPassword}
               onChangeText={setNewPassword}
               secureTextEntry={!showNewPassword}
@@ -264,8 +264,8 @@ export default function ProfileScreen() {
               }
             />
             <FormField
-              label="Confirm new password"
-              placeholder="Re-enter new password"
+              label={t("Confirm new password")}
+              placeholder={t("Re-enter new password")}
               value={confirmPassword}
               onChangeText={setConfirmPassword}
               secureTextEntry={!showNewPassword}
@@ -278,7 +278,7 @@ export default function ProfileScreen() {
               <StatusBanner tone="success" message={passwordMessage} />
             ) : null}
             <ActionButton
-              label="Update password"
+              label={t("Update password")}
               variant="secondary"
               loading={savingPassword}
               onPress={handleUpdatePassword}
@@ -292,16 +292,16 @@ export default function ProfileScreen() {
         <View style={styles.privacyBox}>
           <ShieldCheck color={palette.sage} size={18} />
           <View style={{ flex: 1, gap: 4 }}>
-            <Text style={styles.privacyTitle}>How your data is handled</Text>
+            <Text style={styles.privacyTitle}>{t("How your data is handled")}</Text>
             <Text style={styles.privacyText}>
-              Your profile is stored separately from capture records using Row Level Security. Photos taken in Capture remain on your device and are never uploaded.
+              {t("Your profile is stored separately from capture records using Row Level Security. Photos taken in Capture remain on your device and are never uploaded.")}
             </Text>
           </View>
         </View>
       </Panel>
 
       <Panel style={styles.section}>
-        <SectionTitle>Sign out</SectionTitle>
+        <SectionTitle>{t("Sign out")}</SectionTitle>
         {signOutError ? (
           <StatusBanner tone="error" message={signOutError} />
         ) : null}
@@ -309,12 +309,12 @@ export default function ProfileScreen() {
         {confirmSignOut ? (
           <View style={styles.confirmBox}>
             <Text style={styles.confirmCopy}>
-              Sign out of SMARTBIO on this device?
+              {t("Sign out of SMARTBIO on this device?")}
             </Text>
             <View style={styles.confirmButtons}>
               <View style={{ flex: 1 }}>
                 <ActionButton
-                  label="Stay signed in"
+                  label={t("Stay signed in")}
                   variant="secondary"
                   disabled={signingOut}
                   onPress={() => setConfirmSignOut(false)}
@@ -322,7 +322,7 @@ export default function ProfileScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <ActionButton
-                  label="Confirm sign out"
+                  label={t("Confirm sign out")}
                   variant="danger"
                   loading={signingOut}
                   onPress={handleSignOut}
@@ -333,7 +333,7 @@ export default function ProfileScreen() {
           </View>
         ) : (
           <ActionButton
-            label="Sign out"
+            label={t("Sign out")}
             variant="danger"
             onPress={() => setConfirmSignOut(true)}
             icon={<LogOut color={palette.terracottaText} size={16} />}
@@ -342,7 +342,7 @@ export default function ProfileScreen() {
       </Panel>
 
       <Text style={styles.foot}>
-        SMARTBIO PRO · Research Prototype · Not for Clinical Diagnosis
+        {t("SMARTBIO PRO · Research Prototype · Not for Clinical Diagnosis")}
       </Text>
     </ScreenShell>
   );
