@@ -269,8 +269,8 @@ export default function ResearchScreen() {
                       <StatusPill
                         label={
                           item.localImageCaptured
-                            ? "Local photo taken"
-                            : "Notes only"
+                            ? t("Local photo taken")
+                            : t("Notes only")
                         }
                         tone={item.localImageCaptured ? "teal" : "neutral"}
                       />
