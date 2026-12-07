@@ -88,7 +88,7 @@ export default function HomeScreen() {
 
   const wide = width >= 680;
   const displayName =
-    profile?.fullName?.trim() || user?.email?.split("@")[0] || "Researcher";
+    profile?.fullName?.trim() || user?.email?.split("@")[0] || t("Researcher");
   const initials = getInitials(profile?.fullName ?? "", user?.email ?? "");
 
   return (
@@ -162,10 +162,10 @@ export default function HomeScreen() {
           />
           <Text style={styles.refreshChipText}>
             {apiState === "online"
-              ? "Local API connected"
+              ? t("Local API connected")
               : apiState === "offline"
-                ? "Local API offline"
-                : "Checking API"}
+                ? t("Local API offline")
+                : t("Checking API")}
           </Text>
           <RefreshCw color={palette.muted} size={13} />
         </Pressable>
