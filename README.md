@@ -49,8 +49,7 @@ Robustness report
 ## Installation
 
 ```bash
-pip install -r requirements.txt
-pip install -e .
+python -m pip install -e ".[dev]"
 ```
 
 ## First run
