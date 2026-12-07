@@ -2,6 +2,7 @@ import { Tabs } from "expo-router";
 import { BookOpenText, Camera, Home, UserRound } from "lucide-react-native";
 import { Platform } from "react-native";
 import { palette } from "../../src/theme/tokens";
+import { useLanguage } from "../../src/i18n/LanguageContext";
 
 const items = [
   { name: "index", title: "Home", Icon: Home },
@@ -11,6 +12,7 @@ const items = [
 ] as const;
 
 export default function TabLayout() {
+  const { t } = useLanguage();
   return (
     <Tabs
       screenOptions={{
@@ -25,10 +27,7 @@ export default function TabLayout() {
           paddingTop: 8,
           paddingBottom: Platform.OS === "ios" ? 24 : 10,
         },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: "600",
-        },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
       }}
     >
       {items.map(({ name, title, Icon }) => (
@@ -36,11 +35,9 @@ export default function TabLayout() {
           key={name}
           name={name}
           options={{
-            title,
-            tabBarAccessibilityLabel: `${title} tab`,
-            tabBarIcon: ({ color, size }) => (
-              <Icon color={color} size={size - 1} strokeWidth={1.9} />
-            ),
+            title: t(title),
+            tabBarAccessibilityLabel: t(title),
+            tabBarIcon: ({ color, size }) => <Icon color={color} size={size - 1} strokeWidth={1.9} />,
           }}
         />
       ))}
