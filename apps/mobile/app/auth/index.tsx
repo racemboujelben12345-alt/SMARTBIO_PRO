@@ -188,7 +188,7 @@ export default function AuthScreen() {
           <StatusBanner
             tone="warning"
             title={t("Supabase setup required")}
-            message="Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in apps/mobile/.env to activate sign-in, registration, and Google OAuth."
+            message={t("Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in apps/mobile/.env to activate sign-in, registration, and Google OAuth.")}
           />
         ) : null}
 
