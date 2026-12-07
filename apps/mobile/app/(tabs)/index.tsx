@@ -19,6 +19,7 @@ import { useAuth } from "../../src/context/AuthContext";
 import { getResearchOverview, type ResearchOverview } from "../../src/lib/api";
 import { listResearchSessions } from "../../src/lib/researchData";
 import { palette, radii, typography } from "../../src/theme/tokens";
+import { useLanguage } from "../../src/i18n/LanguageContext";
 
 function getInitials(name: string, email: string): string {
   const source = name.trim() || email.trim();
@@ -31,6 +32,7 @@ function getInitials(name: string, email: string): string {
 }
 
 export default function HomeScreen() {
+  const { t } = useLanguage();
   const { width } = useWindowDimensions();
   const router = useRouter();
   const { session, user, profile } = useAuth();
@@ -95,14 +97,14 @@ export default function HomeScreen() {
         <View style={styles.brandRow}>
           <SmartBioEmblem size={38} />
           <View>
-            <Text style={styles.brand}>SMARTBIO</Text>
-            <Text style={styles.brandSub}>Optical Biomarker Research</Text>
+            <Text style={styles.brand}>{t("SMARTBIO")}</Text>
+            <Text style={styles.brandSub}>{t("Optical Biomarker Research")}</Text>
           </View>
         </View>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Open your researcher profile"
+          accessibilityLabel={t("Open your researcher profile")}
           onPress={() => router.push("/(tabs)/profile")}
           style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
         >
@@ -113,35 +115,35 @@ export default function HomeScreen() {
       <View style={styles.welcomeCard}>
         <Text style={styles.welcomeEyebrow}>Welcome, {displayName}</Text>
         <Text style={styles.heroTitle}>
-          Careful smartphone capture for trustworthy biomarker science.
+          {t("Careful smartphone capture for trustworthy biomarker science.")}
         </Text>
         <Text style={styles.heroCopy}>
-          Document acquisitions calmly under clear conditions while keeping raw images private on your device.
+          {t("Document acquisitions calmly under clear conditions while keeping raw images private on your device.")}
         </Text>
 
         <OpticalHorizonMotif tone="onDark" />
 
         <View style={styles.heroFacts}>
           <View style={styles.heroFact}>
-            <Text style={styles.heroFactLabel}>STUDY BRANCHES</Text>
-            <Text style={styles.heroFactValue}>Hemoglobin and Bilirubin</Text>
+            <Text style={styles.heroFactLabel}>{t("STUDY BRANCHES")}</Text>
+            <Text style={styles.heroFactValue}>{t("Hemoglobin and Bilirubin")}</Text>
           </View>
           <View style={styles.heroFact}>
-            <Text style={styles.heroFactLabel}>INTENDED USE</Text>
-            <Text style={styles.heroFactValue}>Non-diagnostic research</Text>
+            <Text style={styles.heroFactLabel}>{t("INTENDED USE")}</Text>
+            <Text style={styles.heroFactValue}>{t("Non-diagnostic research")}</Text>
           </View>
         </View>
       </View>
 
       <View style={styles.sectionHeader}>
         <SectionTitle
-          subtitle="A quiet overview of your recorded sessions and local research workspace."
+          subtitle={t("A quiet overview of your recorded sessions and local research workspace.")}
         >
-          Workspace summary
+          {t("Workspace summary")}
         </SectionTitle>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Refresh workspace status"
+          accessibilityLabel={t("Refresh workspace status")}
           onPress={loadDashboard}
           style={({ pressed }) => [styles.refreshChip, pressed && styles.pressed]}
         >
@@ -172,12 +174,12 @@ export default function HomeScreen() {
       <Panel style={styles.summaryPanel}>
         <View style={[styles.summaryGrid, wide && styles.summaryGridWide]}>
           <View style={styles.summaryCell}>
-            <Eyebrow>Recorded captures</Eyebrow>
+            <Eyebrow>{t("Recorded captures")}</Eyebrow>
             <Text style={styles.summaryValue}>
               {sessionCount === null ? "—" : sessionCount}
             </Text>
             <Text style={styles.summaryHint}>
-              Saved privately to your research log
+              {t("Saved privately to your research log")}
             </Text>
           </View>
 
@@ -188,7 +190,7 @@ export default function HomeScreen() {
           )}
 
           <View style={styles.summaryCell}>
-            <Eyebrow>Local report files</Eyebrow>
+            <Eyebrow>{t("Local report files")}</Eyebrow>
             <Text style={styles.summaryValue}>
               {overview ? overview.artifactCount : "—"}
             </Text>
@@ -206,12 +208,12 @@ export default function HomeScreen() {
           )}
 
           <View style={styles.summaryCell}>
-            <Eyebrow>Automated reading</Eyebrow>
+            <Eyebrow>{t("Automated reading")}</Eyebrow>
             <View style={styles.summaryPillWrap}>
-              <StatusPill label="Not available yet" tone="amber" />
+              <StatusPill label={t("Not available yet")} tone="amber" />
             </View>
             <Text style={styles.summaryHint}>
-              No clinical estimate is generated here
+              {t("No clinical estimate is generated here")}
             </Text>
           </View>
         </View>
@@ -220,15 +222,15 @@ export default function HomeScreen() {
       {apiState === "offline" ? (
         <StatusBanner
           tone="info"
-          title="Working offline from the local research server"
+          title={t("Working offline from the local research server")}
           message="You can still capture photos locally and save session details. Start the Node.js API whenever you want to inspect local Python output files."
           actionLabel="Try connecting again"
           onAction={loadDashboard}
         />
       ) : null}
 
-      <SectionTitle subtitle="Choose where you would like to begin.">
-        Workflows
+      <SectionTitle subtitle={t("Choose where you would like to begin.")}>
+        {t("Workflows")}
       </SectionTitle>
 
       <Panel style={styles.workflowPanel}>
@@ -239,11 +241,11 @@ export default function HomeScreen() {
         >
           <View style={styles.workflowCopy}>
             <View style={styles.workflowTitleRow}>
-              <Text style={styles.workflowTitle}>Start a guided capture</Text>
-              <StatusPill label="3 simple steps" tone="teal" />
+              <Text style={styles.workflowTitle}>{t("Start a guided capture")}</Text>
+              <StatusPill label={t("3 simple steps")} tone="teal" />
             </View>
             <Text style={styles.workflowDescription}>
-              Choose the study area, note the lighting, and take a local photo that remains on this device.
+              {t("Choose the study area, note the lighting, and take a local photo that remains on this device.")}
             </Text>
           </View>
           <ArrowRight color={palette.teal} size={18} />
@@ -258,11 +260,11 @@ export default function HomeScreen() {
         >
           <View style={styles.workflowCopy}>
             <View style={styles.workflowTitleRow}>
-              <Text style={styles.workflowTitle}>Review research and results</Text>
-              <StatusPill label="Transparency" tone="sage" />
+              <Text style={styles.workflowTitle}>{t("Review research and results")}</Text>
+              <StatusPill label={t("Transparency")} tone="sage" />
             </View>
             <Text style={styles.workflowDescription}>
-              View your recorded sessions, check what analysis steps are pending, and inspect local Python file counts.
+              {t("View your recorded sessions, check what analysis steps are pending, and inspect local Python file counts.")}
             </Text>
           </View>
           <ArrowRight color={palette.teal} size={18} />
@@ -271,7 +273,7 @@ export default function HomeScreen() {
 
       <View style={styles.boundaryFooter}>
         <Text style={styles.boundaryText}>
-          SMARTBIO PRO is a research prototype for exploring smartphone optical signals. It is not a medical device and does not replace laboratory Hemoglobin or Bilirubin testing.
+          {t("SMARTBIO PRO is a research prototype for exploring smartphone optical signals. It is not a medical device and does not replace laboratory Hemoglobin or Bilirubin testing.")}
         </Text>
       </View>
     </ScreenShell>
