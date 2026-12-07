@@ -76,7 +76,11 @@ Before the frozen test is evaluated, create and retain a versioned
 - explicit partition-manifest path and SHA-256 for each partition;
 - patient/acquisition/image identity audit result;
 - ROI contract and feature column list, in fixed order;
-- preprocessing and quality-gate configuration/version;
+- preprocessing and quality-gate configuration/version, including the
+  SHA-256 of `configs/quality_gate/threshold_provenance_v1.yaml` and
+  `configs/quality_gate/njn_v1.yaml`. Every threshold is an engineering
+  choice or of unestablished provenance, none is scientifically validated;
+  see `docs/QUALITY_GATE_THRESHOLD_PROVENANCE.md` for the freeze proposal;
 - model family and all hyperparameters;
 - calibration method and calibration artifact identity;
 - uncertainty method and calibration settings;
@@ -167,6 +171,8 @@ Do not execute a quantitative benchmark when any of the following holds:
 - dataset/partition versions cannot be frozen;
 - feature selection, preprocessing, model selection, calibration, or threshold
   selection has inspected frozen-test outcomes;
+- an inclusion/exclusion threshold has no entry in the threshold provenance
+  registry, or one marked `do_not_freeze` decides which data are analysed;
 - predictions do not align exactly with frozen-test rows;
 - benchmark inputs contain non-finite values;
 - the data are classification-only or otherwise do not support the stated
