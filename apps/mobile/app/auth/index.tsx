@@ -23,7 +23,7 @@ import { useLanguage } from "../../src/i18n/LanguageContext";
 type AuthMode = "signin" | "signup";
 
 export default function AuthScreen() {
-  const { t } = useLanguage();
+  const { t, language, setLanguage } = useLanguage();
   const {
     isConfigured,
     signInWithEmail,
@@ -150,6 +150,13 @@ export default function AuthScreen() {
   return (
     <ScreenShell keyboardAware maxWidth={500}>
       <View style={styles.headerBlock}>
+        <View style={styles.languagePicker}>
+          {([{ value: "fr", label: "Français" }, { value: "en", label: "English" }] as const).map((item) => (
+            <Pressable key={item.value} accessibilityRole="button" accessibilityState={{ selected: language === item.value }} onPress={() => setLanguage(item.value)} style={[styles.languageChoice, language === item.value && styles.languageChoiceActive]}>
+              <Text style={[styles.languageChoiceText, language === item.value && styles.languageChoiceTextActive]}>{item.label}</Text>
+            </Pressable>
+          ))}
+        </View>
         <View style={styles.brandRow}>
           <SmartBioEmblem size={44} />
           <View>
@@ -165,13 +172,13 @@ export default function AuthScreen() {
         <View style={styles.welcomeCopy}>
           <Text style={styles.heroTitle}>
             {mode === "signin"
-              ? "Thoughtful research, built around human care."
-              : "Create your researcher account."}
+              ? t("Thoughtful research, built around human care.")
+              : t("Create your researcher account.")}
           </Text>
           <Text style={styles.heroSubtitle}>
             {mode === "signin"
-              ? "Sign in to document guided acquisitions, review your study notes, and check local research records."
-              : "Set up a private workspace for Hemoglobin and Bilirubin research documentation."}
+              ? t("Sign in to document guided acquisitions, review your study notes, and check local research records.")
+              : t("Set up a private workspace for Hemoglobin and Bilirubin research documentation.")}
           </Text>
         </View>
       </View>
@@ -339,14 +346,14 @@ export default function AuthScreen() {
               style={({ pressed }) => [styles.inlineLinkBtn, pressed && styles.pressed]}
             >
               <Text style={styles.inlineLinkText}>
-                {resettingPassword ? "Sending reset email…" : "Forgot password?"}
+                {resettingPassword ? t("Sending reset email…") : t("Forgot password?")}
               </Text>
             </Pressable>
           </View>
         ) : null}
 
         <ActionButton
-          label={mode === "signin" ? "Sign in" : "Create account"}
+          label={mode === "signin" ? t("Sign in") : t("Create account")}
           loading={submitting}
           disabled={anyBusy}
           onPress={handleSubmit}
@@ -356,8 +363,8 @@ export default function AuthScreen() {
         <View style={styles.switchFooter}>
           <Text style={styles.switchPrompt}>
             {mode === "signin"
-              ? "New to SMARTBIO PRO?"
-              : "Already have an account?"}
+              ? t("New to SMARTBIO PRO?")
+              : t("Already have an account?")}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -365,7 +372,7 @@ export default function AuthScreen() {
             style={({ pressed }) => [styles.inlineLinkBtn, pressed && styles.pressed]}
           >
             <Text style={styles.inlineLinkText}>
-              {mode === "signin" ? "Create an account" : "Sign in"}
+              {mode === "signin" ? t("Create an account") : t("Sign in")}
             </Text>
           </Pressable>
         </View>
@@ -379,6 +386,11 @@ export default function AuthScreen() {
 }
 
 const styles = StyleSheet.create({
+  languagePicker: { flexDirection: "row", justifyContent: "flex-end", gap: 8 },
+  languageChoice: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface },
+  languageChoiceActive: { backgroundColor: palette.tealSoft, borderColor: palette.teal },
+  languageChoiceText: { color: palette.muted, fontSize: 12, fontWeight: "600" },
+  languageChoiceTextActive: { color: palette.teal, fontWeight: "700" },
   headerBlock: {
     gap: 16,
     paddingTop: 6,
