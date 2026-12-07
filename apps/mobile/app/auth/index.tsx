@@ -18,10 +18,12 @@ import {
   validateEmailInput,
 } from "../../src/lib/authValidation";
 import { palette, radii, typography } from "../../src/theme/tokens";
+import { useLanguage } from "../../src/i18n/LanguageContext";
 
 type AuthMode = "signin" | "signup";
 
 export default function AuthScreen() {
+  const { t } = useLanguage();
   const {
     isConfigured,
     signInWithEmail,
@@ -151,9 +153,9 @@ export default function AuthScreen() {
         <View style={styles.brandRow}>
           <SmartBioEmblem size={44} />
           <View>
-            <Text style={styles.brand}>SMARTBIO PRO</Text>
+            <Text style={styles.brand}>{t("SMARTBIO PRO")}</Text>
             <Text style={styles.brandSub}>
-              Optical biomarker research companion
+              {t("Optical biomarker research companion")}
             </Text>
           </View>
         </View>
@@ -178,7 +180,7 @@ export default function AuthScreen() {
         {!isConfigured ? (
           <StatusBanner
             tone="warning"
-            title="Supabase setup required"
+            title={t("Supabase setup required")}
             message="Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in apps/mobile/.env to activate sign-in, registration, and Google OAuth."
           />
         ) : null}
@@ -186,7 +188,7 @@ export default function AuthScreen() {
         {errorMessage ? (
           <StatusBanner
             tone="error"
-            title="Unable to continue"
+            title={t("Unable to continue")}
             message={errorMessage}
           />
         ) : null}
@@ -212,7 +214,7 @@ export default function AuthScreen() {
                 mode === "signin" && styles.modeTabTextActive,
               ]}
             >
-              Sign in
+              {t("Sign in")}
             </Text>
           </Pressable>
           <Pressable
@@ -227,13 +229,13 @@ export default function AuthScreen() {
                 mode === "signup" && styles.modeTabTextActive,
               ]}
             >
-              Create account
+              {t("Create account")}
             </Text>
           </Pressable>
         </View>
 
         <ActionButton
-          label="Continue with Google"
+          label={t("Continue with Google")}
           variant="secondary"
           loading={googleSubmitting}
           disabled={anyBusy}
@@ -242,15 +244,15 @@ export default function AuthScreen() {
 
         <View style={styles.dividerRow}>
           <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>or continue with email</Text>
+          <Text style={styles.dividerText}>{t("or continue with email")}</Text>
           <View style={styles.dividerLine} />
         </View>
 
         {mode === "signup" ? (
           <>
             <FormField
-              label="Full name"
-              placeholder="Dr. Amina Benali"
+              label={t("Full name")}
+              placeholder={t("Dr. Amina Benali")}
               value={fullName}
               onChangeText={setFullName}
               autoCapitalize="words"
@@ -259,16 +261,16 @@ export default function AuthScreen() {
             <View style={styles.optionalGrid}>
               <View style={styles.optionalCol}>
                 <FormField
-                  label="Organization (optional)"
-                  placeholder="University clinic or lab"
+                  label={t("Organization (optional)")}
+                  placeholder={t("University clinic or lab")}
                   value={organization}
                   onChangeText={setOrganization}
                 />
               </View>
               <View style={styles.optionalCol}>
                 <FormField
-                  label="Role (optional)"
-                  placeholder="Researcher or coordinator"
+                  label={t("Role (optional)")}
+                  placeholder={t("Researcher or coordinator")}
                   value={role}
                   onChangeText={setRole}
                 />
@@ -278,8 +280,8 @@ export default function AuthScreen() {
         ) : null}
 
         <FormField
-          label="Email address"
-          placeholder="name@institution.org"
+          label={t("Email address")}
+          placeholder={t("name@institution.org")}
           value={email}
           onChangeText={setEmail}
           keyboardType="email-address"
@@ -294,8 +296,8 @@ export default function AuthScreen() {
         />
 
         <FormField
-          label="Password"
-          placeholder="At least 8 characters"
+          label={t("Password")}
+          placeholder={t("At least 8 characters")}
           value={password}
           onChangeText={setPassword}
           secureTextEntry={!showPassword}
@@ -331,7 +333,7 @@ export default function AuthScreen() {
           <View style={styles.helperLinksRow}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Forgot password"
+              accessibilityLabel={t("Forgot password")}
               disabled={anyBusy}
               onPress={handlePasswordReset}
               style={({ pressed }) => [styles.inlineLinkBtn, pressed && styles.pressed]}
@@ -370,7 +372,7 @@ export default function AuthScreen() {
       </Panel>
 
       <Text style={styles.reassurance}>
-        SMARTBIO PRO is a non-diagnostic research companion. Any photo you capture remains privately on your device and is never uploaded.
+        {t("SMARTBIO PRO is a non-diagnostic research companion. Any photo you capture remains privately on your device and is never uploaded.")}
       </Text>
     </ScreenShell>
   );
