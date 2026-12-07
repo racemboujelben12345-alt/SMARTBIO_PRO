@@ -133,7 +133,7 @@ export default function ProfileScreen() {
       <Panel style={styles.section}>
         <SectionTitle subtitle={t("Choose the language used throughout the app.")}>{t("Language")}</SectionTitle>
         <View style={styles.languageRow}>
-          {([{ value: "fr", label: "Français" }, { value: "en", label: "English" }, { value: "ar", label: "العربية" }] as const).map((item) => (
+          {([{ value: "fr", label: "Français" }, { value: "en", label: "English" }] as const).map((item) => (
             <Pressable
               key={item.value}
               accessibilityRole="button"
