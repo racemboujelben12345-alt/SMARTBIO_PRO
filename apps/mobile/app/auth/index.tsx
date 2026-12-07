@@ -196,7 +196,7 @@ export default function AuthScreen() {
           <StatusBanner
             tone="error"
             title={t("Unable to continue")}
-            message={errorMessage}
+            message={t(errorMessage)}
           />
         ) : null}
 
@@ -204,7 +204,7 @@ export default function AuthScreen() {
           <StatusBanner
             tone="success"
             title={mode === "signin" ? t("Check your inbox") : t("Account ready")}
-            message={successMessage}
+            message={t(successMessage)}
           />
         ) : null}
 
