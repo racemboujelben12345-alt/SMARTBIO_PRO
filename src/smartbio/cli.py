@@ -157,6 +157,17 @@ def main():
         ),
     )
 
+    p = sub.add_parser(
+        "mendeley-neonatal-audit",
+        help="Aggregate audit of the Mendeley Neonatal Jaundice dataset (no training).",
+    )
+    p.add_argument(
+        "--root",
+        required=True,
+        help="Folder written by scripts/mendeley_neonatal_download.py (with _source/).",
+    )
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
+
     p = sub.add_parser("physics-audit")
     p.add_argument("--metadata", required=True)
     p.add_argument("--output", required=True, help=OUTPUT_HELP)
@@ -443,6 +454,14 @@ def main():
         )
         from .neojaundice_audit import audit_neojaundice
         report = audit_neojaundice(args.csv, args.images, canonical_output=args.canonical_output)
+        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.output).write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(json.dumps(report, indent=2))
+
+    elif args.cmd == "mendeley-neonatal-audit":
+        _guard_output_paths("MENDELEY NEONATAL AUDIT", args.output)
+        from .mendeley_neonatal_audit import audit_mendeley_neonatal
+        report = audit_mendeley_neonatal(args.root)
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(json.dumps(report, indent=2))
