@@ -96,11 +96,11 @@ export default function CaptureScreen() {
       if (photo?.uri) {
         setPhotoUri(photo.uri);
       } else {
-        setCameraError("The camera did not return a photo. Please try again.");
+        setCameraError(t("The camera did not return a photo. Please try again."));
       }
     } catch {
       setCameraError(
-        "Could not take a photo with this device camera. You can still continue and record the session details without a photo.",
+        t("Could not take a photo with this device camera. You can still continue and record the session details without a photo."),
       );
     } finally {
       setCapturing(false);
@@ -113,7 +113,7 @@ export default function CaptureScreen() {
 
     if (!user?.id || !isConfigured) {
       setSaveError(
-        "Please sign in with a configured Supabase project before saving a record.",
+        t("Please sign in with a configured Supabase project before saving a record."),
       );
       return;
     }
@@ -143,7 +143,7 @@ export default function CaptureScreen() {
       setSaveError(
         error instanceof Error
           ? error.message
-          : "Could not save this record. Please check your connection and try again.",
+          : t("Could not save this record. Please check your connection and try again."),
       );
     } finally {
       setSaving(false);
@@ -217,7 +217,7 @@ export default function CaptureScreen() {
                     isCurrent && styles.stepLabelCurrent,
                   ]}
                 >
-                  {item.title}
+                  {t(item.title)}
                 </Text>
               </Pressable>
             );
@@ -255,9 +255,9 @@ export default function CaptureScreen() {
                         active && styles.choiceTitleActive,
                       ]}
                     >
-                      {option.label}
+                      {t(option.label)}
                     </Text>
-                    <Text style={styles.choiceSub}>{option.description}</Text>
+                    <Text style={styles.choiceSub}>{t(option.description)}</Text>
                   </Pressable>
                 );
               })}
@@ -282,7 +282,7 @@ export default function CaptureScreen() {
                     <Text
                       style={[styles.chipText, active && styles.chipTextActive]}
                     >
-                      {item.label}
+                      {t(item.label)}
                     </Text>
                   </Pressable>
                 );
@@ -399,7 +399,7 @@ export default function CaptureScreen() {
                 />
               ) : (
                 <ActionButton
-                  label={capturing ? "Taking photo…" : "Take photo"}
+                  label={capturing ? t("Taking photo…") : t("Take photo")}
                   loading={capturing}
                   onPress={capturePhoto}
                   icon={<Camera color={palette.tealText} size={17} />}
@@ -419,7 +419,7 @@ export default function CaptureScreen() {
             </View>
             <View style={styles.navHalf}>
               <ActionButton
-                label={photoUri ? "Review & save" : "Continue without photo"}
+                label={photoUri ? t("Review & save") : t("Continue without photo")}
                 variant={photoUri ? "primary" : "secondary"}
                 onPress={() => setStep(3)}
                 icon={
@@ -473,7 +473,7 @@ export default function CaptureScreen() {
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryKey}>{t("Study focus")}</Text>
                   <Text style={styles.summaryVal}>
-                    {branch === "hemoglobin" ? "Hemoglobin (Hb)" : "Bilirubin"}
+                    {branch === "hemoglobin" ? t("Hemoglobin (Hb)") : t("Bilirubin")}
                   </Text>
                 </View>
                 <HairlineDivider />
@@ -494,7 +494,7 @@ export default function CaptureScreen() {
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryKey}>{t("Photo")}</Text>
                   <StatusPill
-                    label={photoUri ? "Kept on device" : "No photo taken"}
+                    label={photoUri ? t("Kept on device") : t("No photo taken")}
                     tone={photoUri ? "teal" : "neutral"}
                   />
                 </View>
