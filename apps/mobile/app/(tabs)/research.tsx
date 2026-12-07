@@ -191,7 +191,7 @@ export default function ResearchScreen() {
         <StatusBanner
           tone="warning"
           title={t("No automated biomarker results yet")}
-          message="This application does not compute Hemoglobin or Bilirubin values. Image quality review is pending, and scientific analysis remains in the Python research pipeline."
+          message={t("This application does not compute Hemoglobin or Bilirubin values. Image quality review is pending, and scientific analysis remains in the Python research pipeline.")}
         />
 
         <View style={styles.listCard}>
@@ -234,7 +234,7 @@ export default function ResearchScreen() {
             tone="info"
             title={t("Could not load records")}
             message={sessionsError}
-            actionLabel="Try again"
+            actionLabel={t("Try again")}
             onAction={loadSessions}
           />
         ) : null}
@@ -247,8 +247,8 @@ export default function ResearchScreen() {
         ) : sessions.length === 0 ? (
           <EmptyState
             title={t("No capture records yet")}
-            message="Use the Capture tab to document your first Hemoglobin or Bilirubin session."
-            actionLabel="Start a capture"
+            message={t("Use the Capture tab to document your first Hemoglobin or Bilirubin session.")}
+            actionLabel={t("Start a capture")}
             onAction={() => router.push("/(tabs)/capture")}
           />
         ) : (
@@ -355,7 +355,7 @@ export default function ResearchScreen() {
             tone="info"
             title={t("Local server not connected")}
             message={`${apiError} Start the Node.js API locally when you want to view output file counts.`}
-            actionLabel="Check again"
+            actionLabel={t("Check again")}
             onAction={loadApi}
           />
         ) : overview && overview.artifactCount > 0 ? (
