@@ -115,19 +115,86 @@ def apply_exclusions(inv: pd.DataFrame, manifest: pd.DataFrame) -> tuple[pd.Seri
     return excluded, summary
 
 
+WITHIN_PATIENT_POLICIES = ("deduplicate", "exclude_patients", "keep")
+
+
+def _patient_key(inv: pd.DataFrame) -> pd.Series:
+    return inv["patient_id"].astype("string").str.strip()
+
+
+def within_patient_duplicate_patients(inv: pd.DataFrame) -> set[str]:
+    """Patients holding the same image content more than once (exact SHA-256)."""
+    x = inv[inv["sha256"].notna()]
+    if x.empty:
+        return set()
+    sizes = x.assign(_patient=_patient_key(x)).groupby(["_patient", "sha256"]).size()
+    return {str(patient) for patient, _ in sizes[sizes > 1].index}
+
+
+def apply_within_patient_policy(
+    df: pd.DataFrame, inv: pd.DataFrame, policy: str
+) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+    """Resolve repeated content inside one patient, in memory only.
+
+    Repeated copies are pseudo-replicates, not independent images: they would
+    be weighted twice in training and in the patient's mean prediction.
+
+    - ``deduplicate``: keep one row per (patient, content), the one with the
+      smallest image_id (image_path when there is no image_id);
+    - ``exclude_patients``: drop every row of each affected patient
+      (sensitivity analysis);
+    - ``keep``: change nothing; only count (descriptive audits).
+
+    Never touches files or the exclusion manifest. Summary holds counts only.
+    """
+    if policy not in WITHIN_PATIENT_POLICIES:
+        raise ValueError(f"within-patient duplicate policy must be one of {list(WITHIN_PATIENT_POLICIES)}.")
+    patients = within_patient_duplicate_patients(inv)
+    patient = _patient_key(inv)
+    affected = patient.isin(patients)
+    hashed = inv["sha256"].notna()
+    order_column = "image_id" if "image_id" in inv.columns else "image_path"
+    order = inv[order_column].astype("string")
+    keyed = pd.DataFrame({"patient": patient, "sha": inv["sha256"], "order": order}, index=inv.index)
+    repeated = hashed & keyed.duplicated(["patient", "sha"], keep=False)
+    first = keyed[repeated].sort_values("order").drop_duplicates(["patient", "sha"]).index
+    extra_copies = repeated & ~inv.index.isin(first)
+
+    if policy == "deduplicate":
+        drop = extra_copies
+    elif policy == "exclude_patients":
+        drop = affected
+    else:
+        drop = pd.Series(False, index=inv.index)
+    summary = {
+        "within_patient_duplicate_policy": policy,
+        "within_patient_duplicate_groups": int(keyed[repeated].drop_duplicates(["patient", "sha"]).shape[0]),
+        "within_patient_affected_patients": int(len(patients)),
+        "within_patient_rows_removed": int(drop.sum()),
+        "within_patient_patients_removed": int(len(patients)) if policy == "exclude_patients" else 0,
+    }
+    return df.loc[~drop], inv.loc[~drop], summary
+
+
 def prepare_rows(
     df: pd.DataFrame,
     manifest_path=None,
     *,
     require_readable: bool = True,
     require_no_conflicts: bool = True,
+    within_patient_duplicates: str = "deduplicate",
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Hash images, apply an optional manifest, and enforce the conflict guard.
+
+    Then resolves content repeated inside one patient with
+    ``within_patient_duplicates`` (see ``apply_within_patient_policy``).
 
     Returns (kept rows, inventory of kept rows, aggregate summary). Raises
     ValueError (ExclusionManifestError for manifest problems) instead of
     silently dropping anything.
     """
+    if within_patient_duplicates not in WITHIN_PATIENT_POLICIES:
+        raise ValueError(f"within-patient duplicate policy must be one of {list(WITHIN_PATIENT_POLICIES)}.")
     inv = inventory(df)
     inv.index = df.index
     unreadable = int((~inv["readable"].astype(bool)).sum())
@@ -146,13 +213,15 @@ def prepare_rows(
     after = int(len(cross_patient_duplicate_groups(inv)))
     summary["cross_patient_duplicate_groups_before"] = before
     summary["cross_patient_duplicate_groups_unresolved"] = after
-    summary["rows_kept"] = int(len(df))
     if require_no_conflicts and after:
         raise ValueError(
             f"{after} identical image(s) are assigned to more than one patient and are "
             "not resolved in an exclusion manifest; a patient-level split cannot prevent "
             "leakage."
         )
+    df, inv, within = apply_within_patient_policy(df, inv, within_patient_duplicates)
+    summary.update(within)
+    summary["rows_kept"] = int(len(df))
     return df, inv, summary
 
 

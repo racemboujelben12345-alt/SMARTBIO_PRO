@@ -208,19 +208,49 @@ def test_cli_physics_audit_preserves_ids(tmp_path, monkeypatch):
 
 
 def test_cli_scientific_experiment_reads_ids_as_strings(tmp_path, monkeypatch):
-    """Checks only how partitions are read; no model is fitted."""
+    """Checks only how frozen partitions are read; no model is fitted."""
+    import hashlib
+    from smartbio import scientific_experiment as se
+
     captured = {}
 
     def fake_run(train, calibration, test, **kwargs):
         captured.update(train=train, calibration=calibration, test=test)
         raise ValueError("stopped before model fitting (test stub)")
 
-    monkeypatch.setattr(cli, "run_scientific_experiment", fake_run)
-    paths = {}
-    for name, ids in (("train", ["0001"]), ("calibration", ["01"]), ("test", ["1"])):
-        paths[name] = _write_csv(tmp_path / f"{name}.csv", _canonical_rows(tmp_path, ids=ids))
+    monkeypatch.setattr(se, "run_scientific_experiment", fake_run)
+    paths, frames = {}, []
+    for k, (name, pid) in enumerate(zip(("train", "calibration", "test"), IDS)):
+        row = _canonical_rows(tmp_path, ids=[pid])[0]
+        image = tmp_path / f"{name}.png"
+        _write_png(image, value=100 + 10 * k)  # distinct content per partition
+        row.update(image_path=str(image), image_id=f"0{k}", acquisition_id=f"00{k}",
+                   reference_measurement_id=f"000{k}", linear_r_mean=0.1 * (k + 1))
+        frames.append(row)
+        paths[name] = _write_csv(tmp_path / f"{name}.csv", [row])
+    canonical = _write_csv(tmp_path / "canonical.csv", frames)
+    sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+    record = {
+        "biomarker": "bilirubin", "target_unit": "mg/dL",
+        "dataset_name": "synthetic", "dataset_version": "v0",
+        "dataset_source_and_license": "synthetic fixture; not real data",
+        "canonical_table_sha256": sha(canonical),
+        "development_partition_sha256": sha(paths["train"]),
+        "calibration_partition_sha256": sha(paths["calibration"]),
+        "frozen_test_partition_sha256": sha(paths["test"]),
+        "roi_contract": "test fixture only", "ordered_feature_columns": ["linear_r_mean"],
+        "preprocessing_and_quality_gate_version": "test",
+        "model_and_hyperparameters": {"model": "ridge"},
+        "calibration_artifact_identity": "none",
+        "uncertainty_configuration": {"alpha": 0.1}, "random_seed": 42,
+        "software_commit": "a" * 40, "environment_record": "test",
+        "analysis_plan": "test only", "runtime_manifest_hash": "test",
+    }
+    record_path = tmp_path / "freeze.json"
+    record_path.write_text(json.dumps(record), encoding="utf-8")
     with pytest.raises(SystemExit, match="stopped before model fitting"):
         _run_cli(monkeypatch, "scientific-experiment",
+                 "--freeze-record", str(record_path), "--canonical", str(canonical),
                  "--train", str(paths["train"]), "--calibration", str(paths["calibration"]),
                  "--test", str(paths["test"]), "--dataset", "synthetic", "--dataset-version", "v0",
                  "--split-protocol", "patient", "--biomarker", "bilirubin", "--unit", "mg/dL",

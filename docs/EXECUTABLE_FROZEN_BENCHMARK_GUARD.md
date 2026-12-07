@@ -63,3 +63,12 @@ model validity, or clinical validity; those remain separate gates.
 The output deliberately retains `benchmark_status: NOT_RUN` and
 `execution_enabled: false`. A human review and a separately authorized
 execution workflow are still required before benchmark evaluation.
+
+## Binding to experiment execution
+
+`scientific-experiment` reruns this guard itself (`--freeze-record`,
+`--canonical`) and refuses to fit a model unless it passes, the experiment
+configuration equals the frozen one, and the partition bytes it parses are the
+hash-verified ones. It also hashes every image file and refuses identical
+content across partitions or patients. See `docs/scientific_experiment_cli.md`.
+A passing freeze audit still does not authorize execution on its own.

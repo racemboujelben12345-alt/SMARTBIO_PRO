@@ -66,13 +66,15 @@ def test_split_refuses_identical_image_across_patients(tmp_path, monkeypatch):
 
 
 def test_split_allows_duplicates_within_one_patient(tmp_path, monkeypatch):
-    # Rows 0 and 1 both belong to P000: same patient, same partition.
+    # Rows 0 and 1 both belong to P000: same patient, same partition. Not a
+    # leakage risk, so the split proceeds; the repeated copy is deduplicated.
     csv = _dataset(tmp_path, same_content=[(0, 1)])
     base = tmp_path / "splits" / "s"
     _run_cli(monkeypatch, "split", "--metadata", str(csv), "--output", str(base))
     parts = [pd.read_csv(f"{base}_bilirubin_{n}.csv", dtype={"patient_id": "string"})
              for n in ("train", "validation", "test")]
-    assert sum(len(p) for p in parts) == 40
+    assert sum(len(p) for p in parts) == 39
+    assert sum(p["patient_id"].nunique() for p in parts) == 20
 
 
 def test_split_refuses_missing_images(tmp_path, monkeypatch):

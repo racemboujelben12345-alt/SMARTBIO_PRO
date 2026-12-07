@@ -65,15 +65,15 @@ def _config() -> ScientificExperimentConfig:
 def test_scientific_engine_runs_frozen_test():
     report = run_scientific_experiment(
         _frame(0, 12),
-        _frame(12, 8),
-        _frame(20, 10),
+        _frame(12, 10),
+        _frame(22, 10),
         config=_config(),
         n_bootstrap=200,
         n_permutations=200,
     )
     assert report.manifest_hash
     assert report.n_train == 12
-    assert report.n_calibration == 8
+    assert report.n_calibration == 10
     assert report.n_test == 10
     assert report.test_metrics["mae"] >= 0
     assert 0 <= report.uncertainty["coverage"] <= 1
@@ -82,8 +82,8 @@ def test_scientific_engine_runs_frozen_test():
 
 def test_engine_rejects_test_leakage():
     train = _frame(0, 12)
-    calibration = _frame(12, 8)
-    test = _frame(20, 10)
+    calibration = _frame(12, 10)
+    test = _frame(22, 10)
     test.loc[0, "patient_id"] = train.loc[0, "patient_id"]
     with pytest.raises(ValueError, match="overlap"):
         run_scientific_experiment(
@@ -129,8 +129,8 @@ def test_engine_abstention_policy_is_explicit():
     config = _config()
     report = run_scientific_experiment(
         _frame(0, 12),
-        _frame(12, 8),
-        _frame(20, 10),
+        _frame(12, 10),
+        _frame(22, 10),
         config=config,
         n_bootstrap=200,
         n_permutations=200,
@@ -141,8 +141,8 @@ def test_engine_abstention_policy_is_explicit():
 @pytest.mark.parametrize("partition_name", ["train", "calibration", "test"])
 def test_engine_quantitative_preflight_runs_before_model_fit(monkeypatch, partition_name):
     train = _frame(0, 12)
-    calibration = _frame(12, 8)
-    test = _frame(20, 10)
+    calibration = _frame(12, 10)
+    test = _frame(22, 10)
     selected = {"train": train, "calibration": calibration, "test": test}[partition_name]
     selected["roi_x0"] = selected["roi_x0"].astype("float64")
     selected.loc[selected.index[0], "roi_x0"] = 10.5

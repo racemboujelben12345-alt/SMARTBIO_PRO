@@ -10,7 +10,8 @@ from smartbio.uncertainty import (
 
 
 def test_conformal_interval_is_frozen_and_symmetric():
-    model = fit_split_conformal([10, 11, 12, 13], [9, 11, 13, 12], alpha=0.10)
+    # 4 calibration points support alpha >= 0.2 (n >= (1 - alpha) / alpha).
+    model = fit_split_conformal([10, 11, 12, 13], [9, 11, 13, 12], alpha=0.20)
     lo, hi = predict_interval([10, 12], model)
     assert np.allclose(hi - lo, 2 * model.quantile)
     assert model.fit_partition == "calibration"
