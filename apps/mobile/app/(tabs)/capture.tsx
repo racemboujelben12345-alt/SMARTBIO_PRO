@@ -480,14 +480,14 @@ export default function CaptureScreen() {
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryKey}>{t("Body area")}</Text>
                   <Text style={styles.summaryVal}>
-                    {formatAnatomicalSite(site)}
+                    {t(formatAnatomicalSite(site))}
                   </Text>
                 </View>
                 <HairlineDivider />
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryKey}>{t("Lighting")}</Text>
                   <Text style={styles.summaryVal}>
-                    {formatIllumination(illumination)}
+                    {t(formatIllumination(illumination))}
                   </Text>
                 </View>
                 <HairlineDivider />
