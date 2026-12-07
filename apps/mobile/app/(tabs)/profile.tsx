@@ -155,7 +155,7 @@ export default function ProfileScreen() {
           <Text style={styles.identityName}>
             {profile?.fullName?.trim() || t("SMARTBIO Researcher")}
           </Text>
-          <Text style={styles.identityEmail}>{user?.email || "Signed in"}</Text>
+          <Text style={styles.identityEmail}>{user?.email || t("Signed in")}</Text>
           <View style={styles.badgeRow}>
             <StatusPill
               label={
