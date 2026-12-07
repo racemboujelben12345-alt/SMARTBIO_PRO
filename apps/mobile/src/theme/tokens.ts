@@ -1,30 +1,30 @@
 import { Platform } from "react-native";
 
 export const palette = {
-  // Warm editorial ivory & paper surfaces
-  background: "#F7F4EE",
-  surface: "#FFFDF9",
-  surfaceRaised: "#EFEAE0",
-  surfaceInput: "#FAF7F2",
+  // Clean blue-and-white research interface
+  background: "#F3F7FC",
+  surface: "#FFFFFF",
+  surfaceRaised: "#EAF1F9",
+  surfaceInput: "#F8FAFD",
 
-  // Hairlines & subtle borders
-  border: "#E4DDD0",
-  borderStrong: "#B8CFCB",
+  // Light blue borders and dividers
+  border: "#D8E3F0",
+  borderStrong: "#A9C6E8",
 
-  // Typography ink hierarchy
-  text: "#1C2A2A",
-  muted: "#526360",
-  subtle: "#7D8B88",
+  // Readable navy typography
+  text: "#172B4D",
+  muted: "#526782",
+  subtle: "#71839B",
 
-  // Deep biomedical teal
-  teal: "#0F4C4C",
-  tealLight: "#1A6363",
-  tealSoft: "#E6F0EF",
-  tealText: "#FFFDF9",
+  // Primary scientific blue
+  teal: "#175DA8",
+  tealLight: "#2475C5",
+  tealSoft: "#E5F0FC",
+  tealText: "#FFFFFF",
 
   // Muted sage
-  sage: "#5F7D72",
-  sageSoft: "#EBF1ED",
+  sage: "#3C7A5B",
+  sageSoft: "#E7F5EC",
 
   // Restrained terracotta (human warmth & careful attention)
   terracotta: "#B85D43",
@@ -36,8 +36,8 @@ export const palette = {
   amberSoft: "#FBF3E4",
 
   // Semantic aliases preserving clean tokens
-  blue: "#3C6E71",
-  blueSoft: "#E8F0F0",
+  blue: "#175DA8",
+  blueSoft: "#E5F0FC",
   danger: "#A94438",
   dangerSoft: "#F9EAE8",
 };
