@@ -223,8 +223,8 @@ export default function HomeScreen() {
         <StatusBanner
           tone="info"
           title={t("Working offline from the local research server")}
-          message="You can still capture photos locally and save session details. Start the Node.js API whenever you want to inspect local Python output files."
-          actionLabel="Try connecting again"
+          message={t("You can still capture photos locally and save session details. Start the Node.js API whenever you want to inspect local Python output files.")}
+          actionLabel={t("Try connecting again")}
           onAction={loadDashboard}
         />
       ) : null}
