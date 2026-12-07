@@ -234,7 +234,7 @@ export default function ProfileScreen() {
           <StatusBanner
             tone="info"
             title={t("Signed in with Google")}
-            message="Your password and two-step verification are managed through your Google account."
+            message={t("Your password and two-step verification are managed through your Google account.")}
           />
         ) : (
           <View style={styles.passwordGroup}>
