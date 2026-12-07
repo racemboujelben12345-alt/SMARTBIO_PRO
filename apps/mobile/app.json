@@ -7,10 +7,33 @@
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
-    "ios": { "supportsTablet": true, "bundleIdentifier": "org.smartbio.pro" },
-    "android": { "package": "org.smartbio.pro", "adaptiveIcon": { "backgroundColor": "#071421" } },
-    "web": { "bundler": "metro", "name": "SMARTBIO", "shortName": "SMARTBIO" },
-    "plugins": ["expo-router"],
-    "experiments": { "typedRoutes": true }
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "org.smartbio.pro"
+    },
+    "android": {
+      "package": "org.smartbio.pro",
+      "adaptiveIcon": {
+        "backgroundColor": "#071421"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "name": "SMARTBIO",
+      "shortName": "SMARTBIO"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow SMARTBIO to capture research images on this device.",
+          "recordAudioAndroid": false
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }
