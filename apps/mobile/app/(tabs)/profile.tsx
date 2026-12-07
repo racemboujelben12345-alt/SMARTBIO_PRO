@@ -153,7 +153,7 @@ export default function ProfileScreen() {
         </View>
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={styles.identityName}>
-            {profile?.fullName?.trim() || "SMARTBIO Researcher"}
+            {profile?.fullName?.trim() || t("SMARTBIO Researcher")}
           </Text>
           <Text style={styles.identityEmail}>{user?.email || "Signed in"}</Text>
           <View style={styles.badgeRow}>
@@ -249,7 +249,7 @@ export default function ProfileScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={
-                    showNewPassword ? "Hide new password" : "Show new password"
+                    showNewPassword ? t("Hide new password") : t("Show new password")
                   }
                   onPress={() => setShowNewPassword((prev) => !prev)}
                   hitSlop={8}
