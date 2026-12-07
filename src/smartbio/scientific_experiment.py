@@ -369,6 +369,8 @@ def _check_covariate_baseline(
             "Covariate baseline declared in the configuration without a freeze-record "
             "declaration (covariate_baseline with provenance)."
         )
+    if not isinstance(spec, CovariateBaselineSpec):
+        raise ValueError("covariate_baseline must be a CovariateBaselineSpec.")
     if config.covariate_columns is None or tuple(config.covariate_columns) != spec.covariate_columns:
         raise ValueError("Covariate baseline columns differ between configuration and declaration.")
     errors = covariate_name_errors(spec.covariate_columns, config.feature_columns)
@@ -440,6 +442,8 @@ def _evaluate_covariate_baseline(
         "covariate_columns": list(spec.covariate_columns),
         "covariate_provenance": spec.provenance_dict(),
         "provenance_verified_by_software": False,
+        # Set to True only by run_frozen_scientific_experiment, as for the report.
+        "freeze_verified": False,
         "model": label,
         "manifest_hash": evaluation.manifest_hash,
         "n_test_patients": int(benchmark.n_patients),
@@ -449,6 +453,7 @@ def _evaluate_covariate_baseline(
             **interval_metrics(test_patients.y_true, lower, upper),
             "conformal_alpha": float(conformal.alpha),
             "conformal_quantile": float(conformal.quantile),
+            "calibration_rmse": float(conformal.calibration_rmse),
             "calibration_n": int(conformal.n_calibration),
             "unit": "patient",
             "aggregation_rule": cal_patients.rule,
@@ -594,4 +599,12 @@ def run_frozen_scientific_experiment(
         n_permutations=n_permutations,
         covariate_baseline=parse_covariate_baseline(record),
     )
-    return replace(report, freeze_verified=True, image_content_check=image_check)
+    baseline = report.covariate_baseline
+    if baseline is not None:
+        baseline = {**baseline, "freeze_verified": True}
+    return replace(
+        report,
+        freeze_verified=True,
+        image_content_check=image_check,
+        covariate_baseline=baseline,
+    )

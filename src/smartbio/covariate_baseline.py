@@ -41,10 +41,46 @@ SPLIT_COLUMN_NAMES = ("partition", "split", "fold", "set", "subset", "split_grou
 
 @dataclass(frozen=True)
 class CovariateBaselineSpec:
-    """A covariate baseline as declared in the freeze record."""
+    """A covariate baseline as declared in the freeze record.
+
+    The spec validates itself, so a baseline built directly through the Python
+    API obeys the same declaration rules as one parsed from a freeze record:
+    trimmed, case-insensitively unique names, and exactly one non-empty
+    provenance text per covariate.
+    """
 
     covariate_columns: tuple[str, ...]
     provenance: tuple[tuple[str, str], ...]
+
+    def __post_init__(self) -> None:
+        if isinstance(self.covariate_columns, str) or not isinstance(
+            self.covariate_columns, (list, tuple)
+        ):
+            raise ValueError("covariate_columns must be a list or tuple ([] = intercept only).")
+        columns = tuple(self.covariate_columns)
+        for column in columns:
+            if not isinstance(column, str) or not column.strip() or column != column.strip():
+                raise ValueError("covariate names must be non-empty trimmed strings.")
+        if len({_norm(c) for c in columns}) != len(columns):
+            raise ValueError("covariate names must be unique.")
+        if isinstance(self.provenance, (str, Mapping)) or not isinstance(
+            self.provenance, (list, tuple)
+        ):
+            raise ValueError("provenance must be a sequence of (covariate, text) pairs.")
+        pairs = []
+        for item in self.provenance:
+            if not isinstance(item, (list, tuple)) or len(item) != 2:
+                raise ValueError("provenance must be a sequence of (covariate, text) pairs.")
+            name, text = item
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError(f"provenance of {name!r} must be a non-empty text.")
+            pairs.append((name, text.strip()))
+        names = [name for name, _ in pairs]
+        if len(set(names)) != len(names) or set(names) != set(columns):
+            raise ValueError("covariate_provenance must document exactly the declared covariates.")
+        by_name = dict(pairs)
+        object.__setattr__(self, "covariate_columns", columns)
+        object.__setattr__(self, "provenance", tuple((c, by_name[c]) for c in columns))
 
     @property
     def intercept_only(self) -> bool:
@@ -106,7 +142,7 @@ def parse_covariate_baseline(record: Mapping[str, object]) -> CovariateBaselineS
             raise ValueError(f"{RECORD_FIELD}: provenance of {name!r} must be a non-empty text.")
     return CovariateBaselineSpec(
         covariate_columns=tuple(names),
-        provenance=tuple((name, str(provenance[name]).strip()) for name in names),
+        provenance=tuple((name, provenance[name]) for name in names),
     )
 
 
@@ -168,7 +204,12 @@ def covariate_matrix(frame: pd.DataFrame, spec: CovariateBaselineSpec) -> np.nda
 
 
 def make_covariate_model(spec: CovariateBaselineSpec, model_name: str, models: Mapping[str, object]):
-    """Intercept-only: training-target mean. Otherwise the optical model's family."""
+    """Intercept-only: training-target mean. Otherwise the optical model's family.
+
+    Like the optical model, the baseline is fitted on training images, so the
+    intercept-only prediction is the mean over training images: a patient with
+    more images weighs more. Predictions are then averaged per patient (W5).
+    """
     if spec.intercept_only:
         return INTERCEPT_ONLY_MODEL, DummyRegressor(strategy="mean")
     if model_name not in models:

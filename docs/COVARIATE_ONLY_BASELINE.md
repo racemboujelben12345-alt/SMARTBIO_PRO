@@ -31,7 +31,10 @@ chosen by the software.
 ```
 
 - `covariate_columns: []` declares the **intercept-only** baseline: the mean
-  of the training targets, the reference any model must beat.
+  of the training targets, the reference any model must beat. Like the optical
+  model, it is fitted on training **images**, so it is the mean over training
+  images: a patient with more images weighs more. Its predictions are then
+  averaged per patient like every other prediction (W5).
 - Every declared covariate needs a non-empty provenance text: source, unit and
   timing relative to the measurement. The text is copied into the report with
   `provenance_verified_by_software: false`; the software cannot check it.
@@ -53,9 +56,17 @@ chosen by the software.
 | The configuration must equal the record's declaration | The experiment runs exactly what was frozen |
 
 The freeze audit (`freeze-audit`, `validate_frozen_benchmark_record`) already
-reports a malformed or forbidden declaration. These rules cannot detect a
-covariate that encodes the target or an optical measurement under an innocent
-name. That remains the responsibility of the documented provenance.
+reports a malformed or forbidden declaration. The declaration rules (trimmed,
+unique names; exactly one non-empty provenance text per covariate) are enforced
+by `CovariateBaselineSpec` itself, so they also hold for a baseline passed
+directly to the Python core `run_scientific_experiment`. Such a run is not
+frozen: the report and its `covariate_baseline` block both carry
+`freeze_verified: false`; only `run_frozen_scientific_experiment` (the CLI) sets
+them to `true`.
+
+These rules cannot detect a covariate that encodes the target or an optical
+measurement under an innocent name. That remains the responsibility of the
+documented provenance.
 
 ## 4. Evaluation (same protocol as the optical model)
 
@@ -72,8 +83,9 @@ name. That remains the responsibility of the documented provenance.
   descriptive: it carries no p-value and no decision threshold.
 
 The report's `covariate_baseline` block holds the covariates and their declared
-provenance, the model, `test_metrics`, `cluster_ci`, `uncertainty`,
-`abstained_test`, its own `manifest_hash` and `paired_comparison`.
+provenance, `freeze_verified`, the model, `test_metrics`, `cluster_ci`,
+`uncertainty` (same fields as the optical model's), `abstained_test`, its own
+`manifest_hash` and `paired_comparison`.
 
 ## 5. NeoJaundice (2026-12-07): no covariate enabled
 
