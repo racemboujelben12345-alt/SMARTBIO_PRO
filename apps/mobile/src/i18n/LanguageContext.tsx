@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from "react";
 import { Platform } from "react-native";
 
-export type AppLanguage = "fr" | "en" | "ar";
+export type AppLanguage = "fr" | "en";
 
 const translations: Record<AppLanguage, Record<string, string>> = {
   fr: {
@@ -17,7 +17,7 @@ const translations: Record<AppLanguage, Record<string, string>> = {
     "Sign in": "Se connecter",
     "Create account": "Créer un compte",
     "Continue with Google": "Continuer avec Google",
-    "or continue with email": "ou continuer avec votre adresse e-mail",
+    "or continue with email": "ou continuer avec e-mail",
     "Full name": "Nom complet",
     "Dr. Amina Benali": "Dr Amina Benali",
     "Organization (optional)": "Organisation (facultatif)",
@@ -70,23 +70,16 @@ const translations: Record<AppLanguage, Record<string, string>> = {
     "Français": "Français",
     "English": "Anglais",
     "العربية": "Arabe",
-    "Home": "Accueil", "Capture": "Acquisition", "Research": "Recherche", "Profile": "Profil",
-    "Language": "Langue", "Français": "Français", "English": "Anglais", "العربية": "Arabe",
-    "Account": "Compte", "Profile & privacy": "Profil et confidentialité",
-    "Personal details": "Informations personnelles", "Security & data care": "Sécurité et protection des données",
-    "Full name": "Nom complet", "Your name": "Votre nom", "Organization (optional)": "Organisation (facultatif)",
-    "Role (optional)": "Rôle (facultatif)", "Save changes": "Enregistrer les modifications",
-    "Email address": "Adresse e-mail", "Password": "Mot de passe", "Sign in": "Se connecter",
-    "Create account": "Créer un compte", "Continue with Google": "Continuer avec Google",
-    "or continue with email": "ou continuer avec e-mail", "Forgot password?": "Mot de passe oublié ?",
-    "Welcome": "Bienvenue", "Workspace summary": "Résumé de l’espace de travail",
-    "Workflows": "Parcours", "Start a guided capture": "Démarrer une acquisition guidée",
-    "Review research and results": "Consulter la recherche et les résultats",
-    "Research observatory": "Observatoire de recherche", "Research & results": "Recherche et résultats",
-    "New research capture": "Nouvelle acquisition de recherche", "Guided capture": "Acquisition guidée",
-    "Save record": "Enregistrer la fiche", "Back": "Retour", "Remove record": "Supprimer la fiche",
-    "Sign out": "Se déconnecter", "Session active": "Session active",
-  },
+    "Home": "Accueil",
+    "Capture": "Acquisition",
+    "Research": "Recherche",
+    "Profile": "Profil",
+    "Welcome": "Bienvenue",
+    "Save record": "Enregistrer la fiche",
+    "Back": "Retour",
+    "Remove record": "Supprimer la fiche",
+    "Sign out": "Se déconnecter",
+    "Session active": "Session active",
     "SMARTBIO PRO": "SMARTBIO PRO",
     "Supabase setup required": "Configuration Supabase requise",
     "Unable to continue": "Impossible de continuer",
@@ -174,52 +167,8 @@ const translations: Record<AppLanguage, Record<string, string>> = {
     "Stay signed in": "Rester connecté",
     "Confirm sign out": "Confirmer la déconnexion",
     "SMARTBIO PRO · Research Prototype · Not for Clinical Diagnosis": "SMARTBIO PRO · Prototype de recherche · Pas destiné au diagnostic clinique",
-  en: {},
-  ar: {
-    "Opening your SMARTBIO workspace…": "جارٍ فتح مساحة SMARTBIO…",
-    "Thoughtful research, built around human care.": "بحث علمي دقيق يتمحور حول الإنسان.",
-    "Create your researcher account.": "أنشئ حساب الباحث.",
-    "Sign in": "تسجيل الدخول",
-    "Create account": "إنشاء حساب",
-    "Continue with Google": "المتابعة باستخدام Google",
-    "or continue with email": "أو المتابعة بالبريد الإلكتروني",
-    "Full name": "الاسم الكامل",
-    "Organization (optional)": "المؤسسة (اختياري)",
-    "Role (optional)": "الدور (اختياري)",
-    "Email address": "البريد الإلكتروني",
-    "Password": "كلمة المرور",
-    "Forgot password?": "هل نسيت كلمة المرور؟",
-    "Account": "الحساب",
-    "Profile & privacy": "الملف الشخصي والخصوصية",
-    "Personal details": "المعلومات الشخصية",
-    "Security & data care": "الأمان وحماية البيانات",
-    "Save changes": "حفظ التغييرات",
-    "Workspace summary": "ملخص مساحة العمل",
-    "Recorded captures": "عمليات الالتقاط المسجلة",
-    "Local report files": "ملفات التقارير المحلية",
-    "Automated reading": "التحليل الآلي",
-    "Workflows": "مسارات العمل",
-    "Start a guided capture": "بدء التقاط موجّه",
-    "Review research and results": "مراجعة البحث والنتائج",
-    "Research observatory": "مرصد البحث",
-    "Language": "اللغة",
-    "Français": "الفرنسية",
-    "English": "الإنجليزية",
-    "العربية": "العربية",
-    "Home": "الرئيسية", "Capture": "التقاط", "Research": "البحث", "Profile": "الملف الشخصي",
-    "Language": "اللغة", "Français": "الفرنسية", "English": "الإنجليزية", "العربية": "العربية",
-    "Account": "الحساب", "Profile & privacy": "الملف الشخصي والخصوصية",
-    "Personal details": "المعلومات الشخصية", "Security & data care": "الأمان وحماية البيانات",
-    "Full name": "الاسم الكامل", "Your name": "اسمك", "Organization (optional)": "المؤسسة (اختياري)",
-    "Role (optional)": "الدور (اختياري)", "Save changes": "حفظ التغييرات",
-    "Email address": "البريد الإلكتروني", "Password": "كلمة المرور", "Sign in": "تسجيل الدخول",
-    "Create account": "إنشاء حساب", "Continue with Google": "المتابعة باستخدام Google",
-    "or continue with email": "أو المتابعة بالبريد الإلكتروني", "Forgot password?": "هل نسيت كلمة المرور؟",
-    "Research observatory": "مرصد البحث", "Research & results": "البحث والنتائج",
-    "New research capture": "عملية بحث جديدة", "Guided capture": "التقاط موجّه",
-    "Save record": "حفظ السجل", "Back": "رجوع", "Remove record": "حذف السجل",
-    "Sign out": "تسجيل الخروج", "Session active": "الجلسة نشطة",
   },
+  en: {},
 };
 
 type LanguageContextValue = {
@@ -236,7 +185,7 @@ async function readLanguage(): Promise<AppLanguage> {
     const value = Platform.OS === "web"
       ? (typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null)
       : await SecureStore.getItemAsync(STORAGE_KEY);
-    return value === "en" || value === "ar" ? value : "fr";
+    return value === "en" ? value : "fr";
   } catch {
     return "fr";
   }
