@@ -385,7 +385,7 @@ export default function CaptureScreen() {
                 </View>
                 <View style={styles.cameraTag}>
                   <Text style={styles.cameraTagText}>
-                    {photoUri ? "Saved on device only" : "Live camera"}
+                    {photoUri ? t("Saved on device only") : t("Live camera")}
                   </Text>
                 </View>
               </View>
@@ -447,8 +447,8 @@ export default function CaptureScreen() {
                 title={t("Capture record saved")}
                 message={
                   photoUri
-                    ? "Your session details were saved privately. The photo remains only on this device and was not uploaded."
-                    : "Your session details were saved privately without a photo. Quality review and biomarker reading remain unavailable."
+                    ? t("Your session details were saved privately. The photo remains only on this device and was not uploaded.")
+                    : t("Your session details were saved privately without a photo. Quality review and biomarker reading remain unavailable.")
                 }
               />
               <View style={styles.navRow}>
