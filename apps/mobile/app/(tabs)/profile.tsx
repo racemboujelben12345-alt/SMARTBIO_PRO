@@ -14,8 +14,10 @@ import {
 } from "../../src/components/UiPrimitives";
 import { useAuth } from "../../src/context/AuthContext";
 import { palette, radii, typography } from "../../src/theme/tokens";
+import { useLanguage, type AppLanguage } from "../../src/i18n/LanguageContext";
 
 export default function ProfileScreen() {
+  const { language, setLanguage, t } = useLanguage();
   const {
     user,
     profile,
@@ -127,6 +129,23 @@ export default function ProfileScreen() {
           Manage your researcher information, sign-in security, and active session.
         </Text>
       </View>
+
+      <Panel style={styles.section}>
+        <SectionTitle subtitle={t("Choose the language used throughout the app.")}>{t("Language")}</SectionTitle>
+        <View style={styles.languageRow}>
+          {([{ value: "fr", label: "Français" }, { value: "en", label: "English" }, { value: "ar", label: "العربية" }] as const).map((item) => (
+            <Pressable
+              key={item.value}
+              accessibilityRole="button"
+              accessibilityState={{ selected: language === item.value }}
+              onPress={() => setLanguage(item.value as AppLanguage)}
+              style={[styles.languageOption, language === item.value && styles.languageOptionActive]}
+            >
+              <Text style={[styles.languageOptionText, language === item.value && styles.languageOptionTextActive]}>{item.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Panel>
 
       <Panel style={styles.identityCard}>
         <View style={styles.avatar}>
@@ -330,6 +349,11 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+  languageRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  languageOption: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.surface },
+  languageOptionActive: { backgroundColor: palette.tealSoft, borderColor: palette.teal },
+  languageOptionText: { color: palette.muted, fontSize: 13, fontWeight: "600" },
+  languageOptionTextActive: { color: palette.teal, fontWeight: "700" },
   header: {
     gap: 5,
   },
