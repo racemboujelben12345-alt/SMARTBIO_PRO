@@ -132,7 +132,7 @@ export default function AuthScreen() {
     try {
       await requestPasswordReset(email.trim());
       setSuccessMessage(
-        "If an account exists for that email, a password reset link has been sent.",
+        t("If an account exists for that email, a password reset link has been sent."),
       );
     } catch (error) {
       setErrorMessage(
@@ -317,7 +317,7 @@ export default function AuthScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={
-                showPassword ? "Hide password" : "Show password"
+                showPassword ? t("Hide password") : t("Show password")
               }
               accessibilityState={{ selected: showPassword }}
               onPress={() => setShowPassword((prev) => !prev)}
