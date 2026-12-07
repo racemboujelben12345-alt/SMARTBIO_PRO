@@ -1,0 +1,12 @@
+{
+  "name": "smartbio-pro",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "dev:mobile": "npm run start --workspace @smartbio/mobile",
+    "dev:api": "npm run dev --workspace @smartbio/api",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": { "node": ">=20.18.0", "npm": ">=10.0.0" }
+}
