@@ -208,8 +208,8 @@ export default function ResearchScreen() {
                 {idx > 0 ? <HairlineDivider /> : null}
                 <View style={styles.safeguardRow}>
                   <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={styles.itemTitle}>{item.label}</Text>
-                    <Text style={styles.itemBody}>{item.detail}</Text>
+                    <Text style={styles.itemTitle}>{t(item.label)}</Text>
+                    <Text style={styles.itemBody}>{t(item.detail)}</Text>
                   </View>
                   <StatusPill label={t(pill.label)} tone={pill.tone} />
                 </View>
