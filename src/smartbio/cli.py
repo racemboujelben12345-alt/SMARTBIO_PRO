@@ -205,6 +205,12 @@ def main():
     p.add_argument("--biomarker", required=True, choices=["hemoglobin","bilirubin"])
     p.add_argument("--unit", required=True)
     p.add_argument("--features", required=True, help="Comma-separated feature column names")
+    baseline = p.add_mutually_exclusive_group()
+    baseline.add_argument("--covariates", default=None,
+                          help="Comma-separated covariate-only baseline columns; must equal the "
+                               "freeze record's covariate_baseline.covariate_columns.")
+    baseline.add_argument("--intercept-only-baseline", action="store_true",
+                          help="Declare the intercept-only baseline (freeze record: covariate_columns []).")
     p.add_argument("--model", default="ridge", choices=["linear","ridge","lasso","random_forest","gradient_boosting"])
     p.add_argument("--calibration-id", default="none")
     p.add_argument("--alpha", type=float, default=0.10)
@@ -591,6 +597,17 @@ def main():
         features = tuple(x.strip() for x in args.features.split(",") if x.strip())
         if not features:
             raise SystemExit("SCIENTIFIC EXPERIMENT FAILED: at least one feature is required.")
+        if args.intercept_only_baseline:
+            covariates = ()
+        elif args.covariates is not None:
+            covariates = tuple(x.strip() for x in args.covariates.split(",") if x.strip())
+            if not covariates:
+                raise SystemExit(
+                    "SCIENTIFIC EXPERIMENT FAILED: --covariates is empty; "
+                    "use --intercept-only-baseline for the intercept-only baseline."
+                )
+        else:
+            covariates = None
         config = ScientificExperimentConfig(
             dataset=args.dataset,
             dataset_version=args.dataset_version,
@@ -603,6 +620,7 @@ def main():
             alpha=args.alpha,
             max_interval_width=args.max_interval_width,
             random_seed=args.seed,
+            covariate_columns=covariates,
         )
         try:
             record = json.loads(Path(args.freeze_record).read_text(encoding="utf-8"))

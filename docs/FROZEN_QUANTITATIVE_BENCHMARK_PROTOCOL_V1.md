@@ -82,6 +82,9 @@ Before the frozen test is evaluated, create and retain a versioned
   choice or of unestablished provenance, none is scientifically validated;
   see `docs/QUALITY_GATE_THRESHOLD_PROVENANCE.md` for the freeze proposal;
 - model family and all hyperparameters;
+- the covariate-only baseline (`covariate_baseline`): covariate columns and
+  the documented provenance of each, `[]` for the intercept-only baseline, or
+  absent when none is declared (see `docs/COVARIATE_ONLY_BASELINE.md`);
 - calibration method and calibration artifact identity;
 - uncertainty method and calibration settings;
 - random seed, software commit, dependency/environment record;
@@ -137,6 +140,11 @@ Report, at minimum:
   repeated content within a patient; the exclusion of affected patients is a
   pre-registered sensitivity analysis on the same partitions (see
   `docs/exclusion_manifest.md`);
+- the covariate-only baseline when declared: its metrics on the same test
+  patients, and the patient-level paired difference of absolute errors
+  (optical minus baseline) with its bootstrap interval. Without a declared
+  baseline, no claim about what the optical features add beyond covariates is
+  allowed;
 - number of images/acquisitions and number of unique patients;
 - uncertainty coverage, interval width, and abstention rate when uncertainty
   is enabled;

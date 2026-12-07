@@ -190,6 +190,18 @@ def validate_frozen_benchmark_record(
     elif unit != expected_unit:
         errors.append(f"Unit mismatch for {biomarker}: expected {expected_unit!r}, got {unit!r}.")
 
+    # W3: an optional covariate-only baseline must be well-formed and leak-free.
+    from .covariate_baseline import covariate_name_errors, parse_covariate_baseline
+    try:
+        covariate_spec = parse_covariate_baseline(record)
+    except ValueError as exc:
+        errors.append(str(exc))
+    else:
+        if covariate_spec is not None:
+            optical = record.get("ordered_feature_columns")
+            optical = [str(c) for c in optical] if isinstance(optical, (list, tuple)) else []
+            errors.extend(covariate_name_errors(covariate_spec.covariate_columns, optical))
+
     if set(partition_paths) != set(PARTITIONS):
         errors.append(f"Exactly these partition paths are required: {list(PARTITIONS)}.")
 

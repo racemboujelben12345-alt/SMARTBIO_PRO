@@ -58,6 +58,9 @@ freeze_record:
     - environment_record
     - analysis_plan
     - runtime_manifest_hash
+  optional:
+    # W3 covariate-only baseline; see docs/COVARIATE_ONLY_BASELINE.md.
+    - covariate_baseline
 
 statistics:
   confidence: 0.95
