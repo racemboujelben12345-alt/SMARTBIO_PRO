@@ -46,11 +46,12 @@ def _counts(frames: list[pd.DataFrame]) -> tuple[int, bool, dict[str, int]]:
     return rows, column_present, dict(sorted(counts.items()))
 
 
-def _label(rows: int, counts: Mapping[str, int]) -> str:
+def _label(counts: Mapping[str, int], *, unread_sources: int = 0) -> str:
+    """The rule of the module docstring; an unread source counts as unknown rows."""
     present = [k for k in counts if k != MISSING_KEY]
-    if not rows or not present:
+    if not present:
         return UNKNOWN
-    if len(present) == 1 and MISSING_KEY not in counts:
+    if len(present) == 1 and MISSING_KEY not in counts and not unread_sources:
         return present[0]
     return MIXED
 
@@ -60,7 +61,7 @@ def summarize_data_origin(frames: pd.DataFrame | Iterable[pd.DataFrame]) -> dict
     frames = [frames] if isinstance(frames, pd.DataFrame) else list(frames)
     rows, column_present, counts = _counts(frames)
     return {
-        "data_origin": _label(rows, counts),
+        "data_origin": _label(counts),
         "data_origin_detail": {
             "rows": rows,
             "column_present": column_present,
@@ -82,11 +83,8 @@ def summarize_data_origin_sources(
     count per input, so a row present in two inputs is counted once per input.
     """
     readable = [frame for frame in sources.values() if frame is not None]
-    rows, _, counts = _counts(readable)
-    unread = sorted(name for name, frame in sources.items() if frame is None)
-    if unread:
-        rows = rows or 1
-        counts = {**counts, MISSING_KEY: counts.get(MISSING_KEY, 0) + len(unread)}
+    _, _, counts = _counts(readable)
+    unread_sources = sum(1 for frame in sources.values() if frame is None)
     detail: dict[str, object] = {}
     for name, frame in sources.items():
         if frame is None:
@@ -95,6 +93,6 @@ def summarize_data_origin_sources(
         n, present, c = _counts([frame])
         detail[name] = {"rows": n, "column_present": present, "counts": c}
     return {
-        "data_origin": _label(rows, counts),
+        "data_origin": _label(counts, unread_sources=unread_sources),
         "data_origin_detail": {"sources": detail, "rule": RULE},
     }
