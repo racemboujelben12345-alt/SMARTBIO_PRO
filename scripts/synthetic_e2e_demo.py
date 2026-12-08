@@ -41,13 +41,29 @@ sys.path.insert(0, str(ROOT / "src"))
 from smartbio.output_policy import OutputPathError, validate_output_paths  # noqa: E402
 from smartbio.synthetic_demo import (  # noqa: E402
     ALPHA, BIOMARKER, DATA_ORIGIN, DATASET_NAME, DATASET_VERSION, FEATURES, MODEL,
-    SYNTHETIC_NOTICE, UNIT, build_freeze_record, generate_synthetic_dataset,
+    SYNTHETIC_NOTICE, UNIT, UncommittedSourceError, build_freeze_record,
+    generate_synthetic_dataset, software_state,
 )
 
 BOOTSTRAP = 1000
 PERMUTATIONS = 1000
-# Files whose bytes depend on where the run happens (logs echo absolute paths).
+# What the reproducibility check compares, and why two kinds of file are left out
+# of the artefact count (174 files for the default demo: 160 images, canonical
+# and feature tables, 3 partitions, 6 audit files, freeze record, freeze audit,
+# report):
+# - demo_manifest.json is the index of the comparison: it holds the SHA-256 of
+#   every compared artefact, so it is derived from them and adds no independent
+#   evidence; a file also cannot list its own hash.
+# - logs/*.log are console transcripts of each CLI step, not pipeline outputs.
+#   Their stdout repeats JSON already compared as artefacts; their stderr holds
+#   whatever Python and the libraries print (deprecation or runtime warnings),
+#   which depends on the installed environment rather than on the pipeline.
+#   They are hashed and compared separately, as information that never sets the
+#   verdict. (An earlier comment said the logs echo absolute paths; the
+#   2026-12-07 runs showed they do not, and that both kinds of file were
+#   identical between runs.)
 NOT_COMPARED = {"demo_manifest.json"}
+LOG_DIR = "logs"
 
 
 def _sha256(path: Path) -> str:
@@ -68,6 +84,13 @@ def _cli(run_dir: Path, step: str, *args: str) -> dict:
 
 
 def run_demo(run_dir: Path) -> dict:
+    # Fail before writing anything: the freeze record must name committed code.
+    state = software_state(ROOT)
+    if not state["clean"]:
+        raise SystemExit(
+            f"DEMO REFUSED: the working tree is not clean (commit {state['commit']}, "
+            f"{state['modified_files']} modified, {state['untracked_files']} untracked). "
+            "Commit every source change, then run the demo.")
     run_dir.mkdir(parents=True, exist_ok=False)
     steps = []
     generate_synthetic_dataset(run_dir)
@@ -84,9 +107,12 @@ def run_demo(run_dir: Path) -> dict:
         "calibration": Path(f"split/demo_{BIOMARKER}_validation.csv"),
         "test": Path(f"split/demo_{BIOMARKER}_test.csv"),
     }
-    record = build_freeze_record(
-        run_dir / "features.csv", {k: run_dir / v for k, v in partitions.items()},
-        repo=ROOT, bootstrap=BOOTSTRAP, permutations=PERMUTATIONS)
+    try:
+        record = build_freeze_record(
+            run_dir / "features.csv", {k: run_dir / v for k, v in partitions.items()},
+            repo=ROOT, bootstrap=BOOTSTRAP, permutations=PERMUTATIONS)
+    except UncommittedSourceError as exc:
+        raise SystemExit(f"DEMO STOPPED at freeze_record: {exc}") from exc
     (run_dir / "freeze_record.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
     steps.append({"step": "freeze_record", "command": "smartbio.synthetic_demo.build_freeze_record",
                   "returncode": 0})
@@ -107,8 +133,12 @@ def run_demo(run_dir: Path) -> dict:
 
     report = json.loads((run_dir / "report.json").read_text(encoding="utf-8"))
     freeze_audit = json.loads((run_dir / "freeze_audit.json").read_text(encoding="utf-8"))
+    data_audit = json.loads((run_dir / "audit" / "FINAL_DATA_AUDIT.json").read_text(encoding="utf-8"))
+    files = [p for p in sorted(run_dir.rglob("*")) if p.is_file()]
     artefacts = {p.relative_to(run_dir).as_posix(): _sha256(p)
-                 for p in sorted(run_dir.rglob("*")) if p.is_file() and p.parent.name != "logs"}
+                 for p in files if p.parent.name != LOG_DIR}
+    logs = {p.relative_to(run_dir).as_posix(): _sha256(p)
+            for p in files if p.parent.name == LOG_DIR}
     manifest = {
         "data_origin": DATA_ORIGIN,
         "synthetic_notice": SYNTHETIC_NOTICE,
@@ -120,8 +150,14 @@ def run_demo(run_dir: Path) -> dict:
             "baseline_freeze_verified": (report.get("covariate_baseline") or {}).get("freeze_verified"),
             "image_content_check": (report.get("image_content_check") or {}).get("status"),
             "n_test_patients": report.get("n_test_patients"),
+            # Each label is written by the CLI from the rows it read.
+            "data_origin_audit": data_audit.get("data_origin"),
+            "data_origin_freeze_audit": freeze_audit.get("data_origin"),
+            "data_origin_report": report.get("data_origin"),
+            "software_tree_clean": record.get("software_tree_clean"),
         },
         "artefact_sha256": artefacts,
+        "log_sha256": logs,
     }
     (run_dir / "demo_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest
@@ -131,8 +167,15 @@ def compare_runs(first: dict, second: dict) -> dict:
     a, b = first["artefact_sha256"], second["artefact_sha256"]
     names = sorted((set(a) | set(b)) - NOT_COMPARED)
     different = [n for n in names if a.get(n) != b.get(n)]
+    la, lb = first.get("log_sha256", {}), second.get("log_sha256", {})
+    log_names = sorted(set(la) | set(lb))
     return {"artefacts_compared": len(names), "identical": len(names) - len(different),
-            "different": different, "reproducible": not different}
+            "different": different, "reproducible": not different,
+            "logs_informational": {
+                "compared": len(log_names),
+                "different": [n for n in log_names if la.get(n) != lb.get(n)],
+                "note": "Logs never set the verdict; see NOT_COMPARED in the script.",
+            }}
 
 
 def main(argv=None) -> int:

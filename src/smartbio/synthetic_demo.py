@@ -25,6 +25,8 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
+from .frozen_protocol import NOT_A_CHECKOUT_MARKER, UNCOMMITTED_MARKER
+
 DATA_ORIGIN = "SYNTHETIC"
 DATASET_NAME = "SYNTHETIC-DEMO-NOT-REAL-DATA"
 DATASET_VERSION = "1"
@@ -108,15 +110,39 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def _software_commit(repo: Path) -> str:
+class UncommittedSourceError(RuntimeError):
+    """The code is not fully committed, so a freeze record could not name it."""
+
+
+def software_state(repo: Path) -> dict[str, object]:
+    """Commit and working-tree state of ``repo``.
+
+    Modified, staged and untracked files all make the tree unclean: before this
+    check counted untracked files, a demo run from new, never-committed code
+    recorded the previous commit as if it had produced the artefacts. Ignored
+    files (``outputs/``, virtual environments) do not count.
+    """
     try:
         commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True,
                                 capture_output=True, text=True).stdout.strip()
-        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
-                               cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+        status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"],
+                                cwd=repo, check=True, capture_output=True, text=True).stdout
     except (OSError, subprocess.CalledProcessError):
-        return "unknown (not a git checkout)"
-    return f"{commit}{' (uncommitted changes)' if dirty else ''}"
+        return {"commit": None, "clean": False, "modified_files": None, "untracked_files": None}
+    lines = [line for line in status.splitlines() if line.strip()]
+    untracked = sum(1 for line in lines if line.startswith("??"))
+    return {"commit": commit, "clean": not lines,
+            "modified_files": len(lines) - untracked, "untracked_files": untracked}
+
+
+def _software_commit(repo: Path) -> str:
+    state = software_state(repo)
+    if state["commit"] is None:
+        return NOT_A_CHECKOUT_MARKER
+    if state["clean"]:
+        return str(state["commit"])
+    return (f"{state['commit']} ({UNCOMMITTED_MARKER}: {state['modified_files']} modified, "
+            f"{state['untracked_files']} untracked; not a valid freeze)")
 
 
 def environment_record() -> dict[str, str]:
@@ -130,10 +156,23 @@ def environment_record() -> dict[str, str]:
 
 
 def build_freeze_record(canonical, partitions: dict[str, Path], *, repo: Path,
-                        bootstrap: int, permutations: int) -> dict[str, object]:
-    """Freeze record for the synthetic demo; every descriptive field says SYNTHETIC."""
+                        bootstrap: int, permutations: int,
+                        require_clean: bool = True) -> dict[str, object]:
+    """Freeze record for the synthetic demo; every descriptive field says SYNTHETIC.
+
+    The record names the commit of the code that runs. If the working tree has
+    modified or untracked files, that commit is not the code that runs: with
+    ``require_clean`` (the default) the build fails; without it the record is
+    built but says so in ``software_commit`` and ``software_tree_clean``, and
+    the freeze audit rejects it.
+    """
     environment = environment_record()
     commit = _software_commit(repo)
+    clean = not (UNCOMMITTED_MARKER in commit or commit == NOT_A_CHECKOUT_MARKER)
+    if require_clean and not clean:
+        raise UncommittedSourceError(
+            f"Freeze refused: {commit}. Commit every source change (untracked files "
+            "included) before building a freeze record.")
     runtime = hashlib.sha256(
         json.dumps({"environment": environment, "commit": commit}, sort_keys=True).encode("utf-8")
     ).hexdigest()
@@ -155,6 +194,7 @@ def build_freeze_record(canonical, partitions: dict[str, Path], *, repo: Path,
         "uncertainty_configuration": {"alpha": ALPHA},
         "random_seed": 42,
         "software_commit": commit,
+        "software_tree_clean": clean,
         "environment_record": json.dumps(environment, sort_keys=True),
         "analysis_plan": (
             "SYNTHETIC software demonstration: patient-level split (split command, "
