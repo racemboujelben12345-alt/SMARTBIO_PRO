@@ -8,9 +8,18 @@ Targets:
 
 SmartBio is a research prototype for estimation/screening, not a clinical diagnostic device.
 
-## Final status (2026-12-07)
+## Status (2026-12-08, `main` at `6e624ba`)
 
-The pipeline is validated as software, on **synthetic data only**. No real dataset available to the project passes the strict quantitative contract, so no real training or performance exists. See `docs/FINAL_REPORT.md` and the reproducible demo `python scripts/synthetic_e2e_demo.py --output outputs/demo/run1` (`docs/SYNTHETIC_E2E_DEMO.md`).
+The pipeline is validated as software, on **synthetic data only**. No real dataset available to the project passes the strict quantitative contract, so no real training or performance exists. Real-data validation is blocked by two separate things: no admissible data, and open scientific decisions (D1–D8, N1–N4) in the pre-registered analysis plan, which is still `BROUILLON — NON GELÉ` (`docs/PREREGISTERED_ANALYSIS_PLAN_V1.md`). See `docs/FINAL_REPORT.md` and the reproducible demo `python scripts/synthetic_e2e_demo.py --output outputs/demo/run1` (`docs/SYNTHETIC_E2E_DEMO.md`).
+
+| Status | What |
+|---|---|
+| Integrated in the frozen experiment, exercised end to end on synthetic data | ingestion, strict contracts, quality gate and features, patient- and content-disjoint splits, freeze and freeze audit, models, patient-level metrics and intervals, split-conformal calibration, covariate-only / intercept-only baseline, `data_origin` labels |
+| Partial | SEWA and Fingertip adapters (fixtures only, no local data), ROI (no inter-annotator agreement), mobile app and API (no pipeline results displayed), local Research Dashboard (read-only viewer, on branch `feat/presentable-version-dashboard`) |
+| Implemented and unit-tested, **not** called by the pipeline | affine calibration, calibration transfer, external validation, device-held-out robustness, nested model selection, subgroup / temporal / perturbation / repeatability analyses, agreement and method-comparison diagnostics, uncertainty-calibration diagnostics |
+| Not started | adaptive calibration |
+
+Tests: 757 Python tests pass on `main` (780 with the dashboard branch and its optional extra); CI passes on `main` `6e624ba`. 19 CLI commands. Details and evidence: `docs/FINAL_REPORT.md` §1–§2.
 
 ## Architecture
 
@@ -31,7 +40,8 @@ Integrity audit
  ├─ target sanity
  └─ patient leakage
  ↓
-Patient-level / device-held-out splits
+Patient-level and image-content-disjoint splits
+(device-held-out evaluation: module only, not wired into the experiment)
  ↓
 Explicit anatomical ROI + optical/color features
  ↓
@@ -42,13 +52,14 @@ Biophysical guardrails
  ├─ chromophore identifiability check
  └─ camera/acquisition physics audit
  ↓
-Calibration (implemented: affine; other modes are experimental plans)
+Calibration (affine: implemented and unit-tested, not wired into the
+frozen experiment, which runs with calibration_id = "none"; adaptive: not started)
  ↓
-ML + uncertainty (research layer)
+ML + patient-level split-conformal uncertainty (integrated)
  ↓
-Regression/agreement evaluation
+Regression evaluation and covariate-only baseline comparison (integrated)
  ↓
-Robustness report
+Agreement and robustness analyses (modules unit-tested, not wired)
 
 ## Installation
 
@@ -152,7 +163,7 @@ For a rerun, choose a new name such as `neojaundice_audit_run_02.json`. The CLI 
 - A flash metadata field is not evidence that flash was active. Only recognized explicit flash states are mapped; unrecognized or absent states remain missing.
 - Fingertip manifest adapters do not infer that a supplied target is a laboratory CBC, nor that the acquisition used flash. Reference method/type and illumination must be explicitly supplied.
 - Saturated pixels are explicitly flagged rather than silently treated as valid optical measurements.
-- Unseen-device validation is patient-safe: patients appearing on the held-out device are excluded from training.
+- Unseen-device validation is patient-safe: patients appearing on the held-out device are excluded from training (`device_robustness.py`, not yet wired into the frozen experiment).
 - Calibration requires finite paired observations and is intended to be fitted only on training/calibration data.
 - Evaluation should include agreement, subgroup/device robustness and uncertainty coverage, not correlation alone.
 
@@ -173,4 +184,15 @@ npm run dev:api
 npm run dev:mobile
 ```
 
-See [README_MOBILE.md](README_MOBILE.md) and [apps/mobile/README.md](apps/mobile/README.md) for setup and implementation boundaries. Raw datasets and patient images remain local. The app is a non-diagnostic research prototype; no clinical performance or validation is claimed.
+See [README_MOBILE.md](README_MOBILE.md) and [apps/mobile/README.md](apps/mobile/README.md) for setup and implementation boundaries. Raw datasets and patient images remain local. The app is a non-diagnostic research prototype; no clinical performance or validation is claimed. The app does not display pipeline results.
+
+## Local Research Dashboard (optional)
+
+A local, read-only Streamlit viewer of the artifacts the pipeline has already written (`data/canonical/`, `outputs/`, `reports/`). It shows each table's and report's `data_origin` label (an unlabelled report is shown as "origin not recorded", never as real data) and the result of the strict quantitative gate. It trains nothing, computes no performance and uploads nothing.
+
+```bash
+python -m pip install -e ".[dashboard]"
+python -m streamlit run dashboard/app.py --server.address localhost --browser.gatherUsageStats false
+```
+
+`--server.address localhost` keeps local patient images off the network. See [dashboard/README.md](dashboard/README.md) and `docs/FINAL_REPORT.md` §6.1.
