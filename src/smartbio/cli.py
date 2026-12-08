@@ -12,7 +12,11 @@ from .audit import (
     inventory, exact_duplicate_groups, cross_patient_duplicate_groups, quality_audit,
     missingness, target_summary, audit_gate
 )
-from .splits import patient_split, assert_no_patient_overlap
+from .splits import (
+    patient_split,
+    assert_no_patient_overlap,
+    content_aware_split,
+)
 from .features import extract_dataset
 from .validator import validate_canonical
 from .readiness import assess_quantitative_eligibility
@@ -118,6 +122,14 @@ def main():
             "all other patients keep the same partition."
         ),
     )
+
+    p = sub.add_parser(
+        "content-split",
+        help="Create a patient- and exact-image-content-disjoint split.",
+    )
+    p.add_argument("--metadata", required=True)
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
+    p.add_argument("--seed", type=int, default=42)
 
     p = sub.add_parser("features")
     p.add_argument("--metadata", required=True)
@@ -406,6 +418,101 @@ def main():
             tr.to_csv(f"{args.output}_{biomarker}_train.csv", index=False)
             va.to_csv(f"{args.output}_{biomarker}_validation.csv", index=False)
             te.to_csv(f"{args.output}_{biomarker}_test.csv", index=False)
+
+    elif args.cmd == "content-split":
+        output_paths = [
+            Path(f"{args.output}_{partition}.csv")
+            for partition in ("train", "validation", "test")
+        ]
+        manifest_path = Path(f"{args.output}_manifest.json")
+
+        # Protect every target before reading images or writing outputs.
+        _guard_output_paths(
+            "CONTENT-AWARE SPLIT",
+            *output_paths,
+            manifest_path,
+        )
+
+        df = read_canonical_csv(args.metadata)
+        inv = inventory(df)
+
+        if inv.empty:
+            raise SystemExit("CONTENT-AWARE SPLIT REFUSED: metadata is empty.")
+
+        missing = int((~inv["exists"].fillna(False)).sum())
+        unreadable = int((~inv["readable"].fillna(False)).sum())
+
+        if missing or unreadable:
+            raise SystemExit(
+                "CONTENT-AWARE SPLIT REFUSED: "
+                f"{missing} missing images and {unreadable} unreadable images."
+            )
+
+        try:
+            train, val, test = content_aware_split(
+                inv,
+                seed=args.seed,
+            )
+        except (ValueError, AssertionError) as exc:
+            raise SystemExit(
+                f"CONTENT-AWARE SPLIT REFUSED: {exc}"
+            ) from exc
+
+        partitions = {
+            "train": train,
+            "validation": val,
+            "test": test,
+        }
+
+        # Export canonical columns only. SHA-256 and inventory details
+        # remain internal to the split and are not written to CSV files.
+        canonical_columns = list(df.columns)
+
+        # Create the destination only after all input and split checks pass.
+        base = Path(args.output)
+        base.parent.mkdir(parents=True, exist_ok=True)
+
+        for name, part in partitions.items():
+            part.loc[:, canonical_columns].to_csv(
+                Path(f"{args.output}_{name}.csv"),
+                index=False,
+            )
+
+        summary = {
+            "method": "connected_patient_and_exact_sha256_components",
+            "seed": int(args.seed),
+            "requested_fractions": {
+                "train": 0.70,
+                "validation": 0.15,
+                "test": 0.15,
+            },
+            "total_images": int(len(inv)),
+            "total_patients": int(inv["patient_id"].nunique()),
+            "unique_image_hashes": int(inv["sha256"].nunique()),
+            "partitions": {
+                name: {
+                    "images": int(len(part)),
+                    "patients": int(part["patient_id"].nunique()),
+                }
+                for name, part in partitions.items()
+            },
+            "patient_overlap": False,
+            "exact_sha256_overlap": False,
+            "all_input_rows_retained": True,
+            "usage_class": "development_only",
+            "quantitative_eligibility": "not_established",
+            "clinical_validation_claimed": False,
+            "privacy_note": (
+                "Aggregate summary only; no patient IDs, image IDs, "
+                "image paths, or SHA-256 values are included."
+            ),
+        }
+
+        manifest_path.write_text(
+            json.dumps(summary, indent=2),
+            encoding="utf-8",
+        )
+        print(json.dumps(summary, indent=2))
 
     elif args.cmd == "features":
         _guard_output_paths("FEATURES", args.output)

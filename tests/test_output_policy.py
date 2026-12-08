@@ -180,3 +180,64 @@ def test_raw_source_data_directory_is_never_an_output_target(tmp_path):
         validate_output_paths([target], command="audit")
 
     assert not target.parent.exists()
+
+
+def test_content_split_refuses_existing_output_before_reading_metadata(
+    tmp_path, monkeypatch
+):
+    import sys
+    from smartbio import cli
+
+    repo = _init_repo(tmp_path / "repo", "outputs/\n")
+    output = repo / "outputs" / "local" / "neo_content"
+    output.parent.mkdir(parents=True)
+    existing = repo / "outputs" / "local" / "neo_content_train.csv"
+    existing.write_text("preserve-me", encoding="utf-8")
+
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "smartbio",
+            "content-split",
+            "--metadata",
+            "missing-metadata.csv",
+            "--output",
+            str(output),
+        ],
+    )
+
+    with pytest.raises(SystemExit, match="output already exists"):
+        cli.main()
+
+    assert existing.read_text(encoding="utf-8") == "preserve-me"
+
+
+def test_content_split_refuses_non_ignored_output_before_reading_metadata(
+    tmp_path, monkeypatch
+):
+    import sys
+    from smartbio import cli
+
+    repo = _init_repo(tmp_path / "repo")
+    output = repo / "reports" / "neo_content"
+
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "smartbio",
+            "content-split",
+            "--metadata",
+            "missing-metadata.csv",
+            "--output",
+            str(output),
+        ],
+    )
+
+    with pytest.raises(SystemExit, match="not git-ignored"):
+        cli.main()
+
+    assert not output.parent.exists()
