@@ -192,8 +192,12 @@ Rapports : `docs/audits/2026-11-03-neojaundice-file-audit.md`,
   pandas 3.1.2, scikit-learn 1.9.1).
 - Les lignes synthétiques portent `reference_type = validated_reference`,
   l'une des deux seules valeurs admises par le contrat. Ce n'est pas une
-  référence de mesure. Une décision est en attente :
-  `docs/audits/2026-12-08-reference-type-synthetic-decision.md`.
+  référence de mesure. **Option A retenue le 2026-12-08** : statu quo
+  documenté, contrat et gate inchangés. Conséquence acceptée : le gate ne
+  distingue pas une ligne synthétique d'une ligne de laboratoire, et seul
+  `data_origin` le fait. Cette décision est à revoir si des lignes
+  synthétiques peuvent être mêlées à des lignes réelles
+  (`docs/audits/2026-12-08-reference-type-synthetic-decision.md` §6).
 - Les données synthétiques sont construites pour être apprenables ; elles ne
   disent rien de la physiologie ni de la transférabilité.
 
@@ -209,7 +213,7 @@ Rapports : `docs/audits/2026-11-03-neojaundice-file-audit.md`,
 | Accord inter-annotateurs sur les ROI | non réalisé |
 | Affichage des résultats scientifiques dans l'application | voir ci-dessous |
 | Campagne d'acquisition propre (protocole à 50 sujets) | éthique et matériel hors du délai du projet |
-| Décision sur `reference_type` des données synthétiques | décision humaine en attente (`docs/audits/2026-12-08-reference-type-synthetic-decision.md`) |
+| Changement de `reference_type` pour les données synthétiques | non fait, par décision : option A, statu quo documenté, retenue le 2026-12-08 (`docs/audits/2026-12-08-reference-type-synthetic-decision.md` §6) |
 | CI sur les commits de cette branche | commits locaux non poussés |
 
 **Statut de l'application après le merge de `main` (`b589885`).**

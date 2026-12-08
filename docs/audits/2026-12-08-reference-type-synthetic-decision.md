@@ -1,8 +1,8 @@
-# Décision en attente : `reference_type` des données synthétiques (2026-12-08)
+# Décision : `reference_type` des données synthétiques (2026-12-08)
 
-> **Rapport de décision. Aucun code n'a été changé pour ce point.**
-> `reference_type`, `target_provenance.py` et les règles du gate sont
-> inchangés.
+> **Décision prise le 2026-12-08 : option A, statu quo documenté (§6).**
+> Aucun code n'a été changé pour ce point. `reference_type`,
+> `target_provenance.py` et les règles du gate sont inchangés.
 
 ## 1. Constat
 
@@ -64,3 +64,31 @@
 
 Aucun des changements B, C ou D n'a été implémenté. Aucun seuil ni aucune
 règle n'a été modifié. Aucune donnée réelle n'a été lue.
+
+## 6. Décision (2026-12-08)
+
+**Option A retenue** (décision humaine du 2026-12-08) : statu quo documenté.
+
+Ce que cela signifie, exactement :
+
+- les lignes synthétiques gardent `reference_type = "validated_reference"`
+  (`src/smartbio/synthetic_demo.py`) ;
+- `ALLOWED_REFERENCE_TYPES` reste `{"laboratory", "validated_reference"}` ;
+  aucune valeur `synthetic` n'est ajoutée ;
+- le gate quantitatif ne lit pas `data_origin` et son verdict est inchangé ;
+- la nature synthétique reste déclarée par `data_origin`, `source_dataset`,
+  `target_source`, `reference_method` et `device_model`, et par le label
+  `data_origin` dérivé des lignes dans les sorties d'audit (`b460396`).
+
+Conséquences acceptées (§2) :
+
+1. `reference_type` seul reste trompeur pour une ligne synthétique. Il faut
+   lire `data_origin`.
+2. Le gate ne distingue pas synthétique et réel : un jeu mêlant les deux
+   passerait le gate. Le label `data_origin` indiquerait alors `MIXED`.
+
+Conditions de réexamen : la décision doit être revue (option D recommandée)
+dès que des lignes synthétiques peuvent être produites ailleurs que par
+`smartbio.synthetic_demo`, ou mêlées à des lignes réelles. C'est le cas, par
+exemple, de tests d'intégration sur données mixtes, d'une augmentation de
+données ou d'une démonstration publique.
