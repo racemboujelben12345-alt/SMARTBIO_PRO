@@ -1,0 +1,54 @@
+name: SMARTBIO Mobile CI
+
+on:
+  push:
+    paths:
+      - "apps/mobile/**"
+      - "apps/api/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/mobile.yml"
+  pull_request:
+    paths:
+      - "apps/mobile/**"
+      - "apps/api/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/mobile.yml"
+
+jobs:
+  app-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install workspace dependencies
+        run: npm install
+      - name: Report dependency audit findings
+        run: |
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node - <<'NODE'
+          const report = require(process.env.RUNNER_TEMP + "/npm-audit.json");
+          console.log("Vulnerability summary:", JSON.stringify(report.metadata?.vulnerabilities || {}));
+          for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+            console.log(JSON.stringify({
+              package: name,
+              severity: item.severity,
+              direct: item.isDirect,
+              range: item.range,
+              fixAvailable: item.fixAvailable,
+              via: item.via.map((v) => typeof v === "string" ? v : v.title)
+            }));
+          }
+          NODE
+      - name: Type-check mobile and API
+        run: npm run typecheck
+      - name: Build API
+        run: npm run build --workspace=@smartbio/api
+      - name: Run workspace tests
+        run: npm test
+      - name: Export responsive web build
+        working-directory: apps/mobile
+        run: npx expo export --platform web --output-dir ../../web-build

@@ -159,3 +159,18 @@ For a rerun, choose a new name such as `neojaundice_audit_run_02.json`. The CLI 
 ## Scientific status
 
 SmartBio PRO is a research framework. Its biophysical layer is a guardrail/forward-model layer, not a substitute for calibrated spectroscopy, Monte Carlo light-transport inversion, laboratory reference measurements, or clinical validation. It is **not** a validated clinical diagnostic device and its engineering thresholds are not clinical decision thresholds.
+
+## Cross-platform application (Android / iOS / Web)
+
+The product interface is developed with Expo + React Native + TypeScript, with a Node.js API layer. It is separate from the Python research engine.
+
+Requirements: Node.js 20.18+ and npm 10+.
+
+```bash
+npm install
+npm run dev:api
+# in a second terminal
+npm run dev:mobile
+```
+
+See [README_MOBILE.md](README_MOBILE.md) and [apps/mobile/README.md](apps/mobile/README.md) for setup and implementation boundaries. Raw datasets and patient images remain local. The app is a non-diagnostic research prototype; no clinical performance or validation is claimed.

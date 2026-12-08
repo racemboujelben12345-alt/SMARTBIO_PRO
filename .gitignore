@@ -6,6 +6,11 @@ __pycache__/
 .venv*/
 venv/
 .env
+node_modules/
+.expo/
+web-build/
+dist/
+coverage/
 
 # Local/generated experiment outputs
 outputs/
