@@ -5,7 +5,7 @@ import { palette } from "../../src/theme/tokens";
 import { useLanguage } from "../../src/i18n/LanguageContext";
 
 const items = [
-  { name: "index", title: "Home", Icon: Home },
+  { name: "index", title: "Workbench", Icon: Home },
   { name: "capture", title: "Capture", Icon: Camera },
   { name: "research", title: "Research", Icon: BookOpenText },
   { name: "profile", title: "Profile", Icon: UserRound },
