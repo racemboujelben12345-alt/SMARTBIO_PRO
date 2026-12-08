@@ -8,6 +8,10 @@ Targets:
 
 SmartBio is a research prototype for estimation/screening, not a clinical diagnostic device.
 
+## Final status (2026-12-07)
+
+The pipeline is validated as software, on **synthetic data only**. No real dataset available to the project passes the strict quantitative contract, so no real training or performance exists. See `docs/FINAL_REPORT.md` and the reproducible demo `python scripts/synthetic_e2e_demo.py --output outputs/demo/run1` (`docs/SYNTHETIC_E2E_DEMO.md`).
+
 ## Architecture
 
 RAW

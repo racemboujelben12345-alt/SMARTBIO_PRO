@@ -5,6 +5,7 @@ import pandas as pd
 import yaml
 
 from .schema import IDENTITY_COLUMNS, ColumnMapping, read_canonical_csv
+from .data_origin import summarize_data_origin
 from .schema_discovery import print_schema_report
 from .canonical import build_canonical
 from .audit import (
@@ -157,6 +158,17 @@ def main():
         ),
     )
 
+    p = sub.add_parser(
+        "mendeley-neonatal-audit",
+        help="Aggregate audit of the Mendeley Neonatal Jaundice dataset (no training).",
+    )
+    p.add_argument(
+        "--root",
+        required=True,
+        help="Folder written by scripts/mendeley_neonatal_download.py (with _source/).",
+    )
+    p.add_argument("--output", required=True, help=OUTPUT_HELP)
+
     p = sub.add_parser("physics-audit")
     p.add_argument("--metadata", required=True)
     p.add_argument("--output", required=True, help=OUTPUT_HELP)
@@ -308,6 +320,8 @@ def main():
         quantitative = assess_quantitative_eligibility(df)
         benchmark_eligible = bool(integrity_passed and quantitative["valid"])
         report = {
+            # Label derived from the audited rows; it changes no check or gate.
+            **summarize_data_origin(df),
             "records": int(len(df)),
             "patients": int(df["patient_id"].nunique()),
             "biomarkers": sorted(df["biomarker"].dropna().unique().tolist()),
@@ -443,6 +457,14 @@ def main():
         )
         from .neojaundice_audit import audit_neojaundice
         report = audit_neojaundice(args.csv, args.images, canonical_output=args.canonical_output)
+        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.output).write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(json.dumps(report, indent=2))
+
+    elif args.cmd == "mendeley-neonatal-audit":
+        _guard_output_paths("MENDELEY NEONATAL AUDIT", args.output)
+        from .mendeley_neonatal_audit import audit_mendeley_neonatal
+        report = audit_mendeley_neonatal(args.root)
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(json.dumps(report, indent=2))

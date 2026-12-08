@@ -12,6 +12,7 @@ from typing import Mapping
 
 import pandas as pd
 
+from .data_origin import summarize_data_origin_sources
 from .validator import EXPECTED_UNITS
 
 
@@ -166,6 +167,30 @@ def _validate_partition_membership(
                 )
 
 
+UNCOMMITTED_MARKER = "UNCOMMITTED"
+NOT_A_CHECKOUT_MARKER = "unknown (not a git checkout)"
+
+
+def software_state_errors(record: Mapping[str, object]) -> list[str]:
+    """A freeze binds data to code: refuse a record whose code was not committed.
+
+    The record states its own software state: ``software_tree_clean`` false, or
+    a ``software_commit`` carrying the markers written by a record builder for
+    uncommitted or unversioned code. Records without these markers are judged
+    as before.
+    """
+    errors = []
+    commit = str(record.get("software_commit", "") or "")
+    if record.get("software_tree_clean") is False or UNCOMMITTED_MARKER.lower() in commit.lower():
+        errors.append(
+            "software_commit does not identify the code that produced the record: "
+            "the working tree had uncommitted or untracked files. Commit, then rebuild the record."
+        )
+    if commit.strip().lower().startswith(NOT_A_CHECKOUT_MARKER):
+        errors.append("software_commit is unknown: the code is not in a git checkout.")
+    return errors
+
+
 def validate_frozen_benchmark_record(
     record: Mapping[str, object],
     *,
@@ -181,6 +206,7 @@ def validate_frozen_benchmark_record(
     missing = [key for key in REQUIRED_RECORD_FIELDS if key not in record or not _nonempty(record[key])]
     if missing:
         errors.append(f"Missing/empty freeze-record fields: {missing}")
+    errors.extend(software_state_errors(record))
 
     biomarker = str(record.get("biomarker", "")).strip().lower()
     unit = str(record.get("target_unit", "")).strip()
@@ -261,6 +287,7 @@ def validate_frozen_benchmark_record(
             errors.append(f"{name} partition target_unit does not match the freeze record.")
         frames[name] = frame
 
+    canonical = None
     if canonical_exists and len(frames) == len(PARTITIONS):
         try:
             canonical = pd.read_csv(
@@ -284,7 +311,14 @@ def validate_frozen_benchmark_record(
                             f"{sorted(map(str, overlap))[:10]}."
                         )
 
+    # Label derived from the audited files; it changes no check above. A file
+    # that was not read is passed as None, so the label cannot be one value.
+    sources = {"canonical": canonical}
+    sources.update({name: frames.get(name) for name in PARTITIONS})
+    origin = summarize_data_origin_sources(sources)
+
     return {
+        **origin,
         "valid": not errors,
         "status": "PASS" if not errors else "FAIL",
         "errors": errors,
