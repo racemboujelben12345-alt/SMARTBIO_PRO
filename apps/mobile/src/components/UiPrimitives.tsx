@@ -67,25 +67,25 @@ export function StatusBanner({
   const toneMap = {
     info: {
       bg: palette.sageSoft,
-      border: "#CCDCD4",
+      border: "rgba(110,231,193,0.28)",
       accent: palette.sage,
       Icon: Info,
     },
     success: {
       bg: palette.tealSoft,
-      border: "#BDD6D4",
+      border: "rgba(87,213,208,0.28)",
       accent: palette.teal,
       Icon: CheckCircle2,
     },
     warning: {
       bg: palette.amberSoft,
-      border: "#E9D6B5",
+      border: "rgba(247,200,115,0.28)",
       accent: palette.amber,
       Icon: AlertTriangle,
     },
     error: {
       bg: palette.terracottaSoft,
-      border: "#E6C6BC",
+      border: "rgba(255,141,156,0.28)",
       accent: palette.terracottaText,
       Icon: AlertCircle,
     },
@@ -365,7 +365,7 @@ const styles = StyleSheet.create({
   buttonDanger: {
     backgroundColor: palette.terracottaSoft,
     borderWidth: 1,
-    borderColor: "#E4C1B6",
+    borderColor: "rgba(255,141,156,0.28)",
   },
   buttonGhost: {
     backgroundColor: "transparent",
@@ -405,7 +405,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: palette.surfaceInput,
     borderWidth: 1,
-    borderColor: "#DCD4C6",
+    borderColor: palette.border,
     borderRadius: radii.input,
   },
   input: {
