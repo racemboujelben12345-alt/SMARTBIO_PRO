@@ -253,6 +253,7 @@ const translations: Record<AppLanguage, Record<string, string>> = {
     "SMARTBIO Researcher": "Chercheur SMARTBIO",
     "If an account exists for that email, a password reset link has been sent.": "Si un compte associé à cette adresse existe, un lien de réinitialisation a été envoyé.",
     "Research Workbench": "Espace de recherche",
+    "Workbench": "Espace de travail",
     "Command Center": "Centre de commande",
     "Dataset Explorer": "Explorateur de données",
     "Image & ROI Studio": "Studio d’images et ROI",
