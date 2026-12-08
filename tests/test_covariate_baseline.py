@@ -157,6 +157,10 @@ def test_baseline_is_evaluated_on_the_same_frozen_patients(tmp_path):
     comparison = base["paired_comparison"]
     assert comparison["n_patients"] == 10 and comparison["analysis_unit"] == "patient"
     assert comparison["ci_lower"] <= comparison["mean_difference"] <= comparison["ci_upper"]
+    # The comparison records the experiment's seed and the interval method it used.
+    assert comparison["random_seed"] == 42
+    assert comparison["confidence_interval_method"] == "percentile"
+    assert comparison["n_bootstrap"] == 200
     assert report.to_dict()["covariate_baseline"] == base
 
 
@@ -321,6 +325,57 @@ def test_paired_comparison_counts_patients_not_images():
                                        n_bootstrap=200, random_seed=0)
     assert result["n_patients"] == 2
     assert result["mean_difference"] == pytest.approx(-1.0)
+
+
+def _paired_inputs():
+    rng = np.random.default_rng(7)
+    patients = np.repeat([f"p{i}" for i in range(12)], 2)
+    y = np.repeat(rng.normal(10.0, 2.0, 12), 2)
+    optical = y + rng.normal(0.0, 1.0, y.size)
+    baseline = y + rng.normal(0.0, 2.0, y.size)
+    return y, optical, baseline, patients
+
+
+def test_paired_comparison_records_seed_and_interval_method():
+    y, optical, baseline, patients = _paired_inputs()
+    result = paired_patient_comparison(y, optical, baseline, patients,
+                                       n_bootstrap=300, random_seed=123)
+    assert result["random_seed"] == 123
+    assert result["confidence_interval_method"] == "percentile"
+    assert result["n_bootstrap"] == 300 and result["confidence"] == 0.95
+
+
+def test_recorded_seed_and_method_reproduce_the_interval():
+    """Recomputing a percentile bootstrap from the recorded seed gives the reported
+    bounds: the metadata describes the computation, it does not just label it."""
+    y, optical, baseline, patients = _paired_inputs()
+    result = paired_patient_comparison(y, optical, baseline, patients,
+                                       n_bootstrap=500, random_seed=2026)
+    frame = pd.DataFrame({"p": patients, "y": y, "o": optical, "b": baseline})
+    per_patient = frame.groupby("p", sort=True)[["y", "o", "b"]].mean()
+    diff = ((per_patient["o"] - per_patient["y"]).abs()
+            - (per_patient["b"] - per_patient["y"]).abs()).to_numpy()
+    rng = np.random.default_rng(result["random_seed"])
+    boot = diff[rng.integers(0, diff.size, size=(result["n_bootstrap"], diff.size))].mean(axis=1)
+    tail = (1.0 - result["confidence"]) / 2.0
+    assert result["confidence_interval_method"] == "percentile"
+    assert result["mean_difference"] == pytest.approx(diff.mean())
+    assert result["ci_lower"] == pytest.approx(np.quantile(boot, tail))
+    assert result["ci_upper"] == pytest.approx(np.quantile(boot, 1.0 - tail))
+
+
+def test_paired_comparison_metadata_changes_no_number():
+    """Same seed: identical numbers. Another seed: same point estimate, its own seed."""
+    y, optical, baseline, patients = _paired_inputs()
+    first = paired_patient_comparison(y, optical, baseline, patients,
+                                      n_bootstrap=300, random_seed=5)
+    again = paired_patient_comparison(y, optical, baseline, patients,
+                                      n_bootstrap=300, random_seed=5)
+    other = paired_patient_comparison(y, optical, baseline, patients,
+                                      n_bootstrap=300, random_seed=6)
+    assert first == again
+    assert other["random_seed"] == 6
+    assert other["mean_difference"] == first["mean_difference"]
 
 
 def test_value_errors_carry_no_identifiers():
