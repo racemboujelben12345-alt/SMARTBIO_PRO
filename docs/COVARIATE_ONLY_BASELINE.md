@@ -80,7 +80,10 @@ documented provenance.
 - `paired_comparison`: per test patient, absolute error of the optical model
   minus absolute error of the baseline; mean difference and a 95% bootstrap
   interval over patients. Negative values mean smaller optical errors. This is
-  descriptive: it carries no p-value and no decision threshold.
+  descriptive: it carries no p-value and no decision threshold. The block
+  records how the interval was computed: `confidence_interval_method`
+  (`percentile`: quantiles of the resampled mean differences), `confidence`,
+  `n_bootstrap` and the generator seed `random_seed` (the experiment's seed).
 
 The report's `covariate_baseline` block holds the covariates and their declared
 provenance, `freeze_verified`, the model, `test_metrics`, `cluster_ci`,

@@ -35,6 +35,9 @@ from .schema import CANONICAL_COLUMNS
 
 RECORD_FIELD = "covariate_baseline"
 INTERCEPT_ONLY_MODEL = "intercept_only_training_mean"
+# Interval method of paired_patient_comparison: quantiles of the bootstrap
+# distribution of the mean paired difference (patients resampled with replacement).
+PAIRED_CI_METHOD = "percentile"
 # Column names that describe a partition assignment rather than the patient.
 SPLIT_COLUMN_NAMES = ("partition", "split", "fold", "set", "subset", "split_group")
 
@@ -232,6 +235,9 @@ def paired_patient_comparison(
     Both prediction vectors are first reduced to one value per patient with the
     same rule as every primary metric; the bootstrap resamples patients. A
     negative difference means the optical model's errors are smaller.
+
+    The interval is a percentile bootstrap: quantiles of the resampled mean
+    differences. The result records that method and the seed of the generator.
     """
     y = np.asarray(y_true, dtype=float)
     groups = np.asarray(patient_ids)
@@ -254,7 +260,9 @@ def paired_patient_comparison(
         "ci_lower": float(np.quantile(boot, tail)),
         "ci_upper": float(np.quantile(boot, 1.0 - tail)),
         "confidence": float(confidence),
+        "confidence_interval_method": PAIRED_CI_METHOD,
         "n_bootstrap": int(n_bootstrap),
+        "random_seed": int(random_seed),
         "interpretation": (
             "Negative: smaller optical errors on these test patients. Descriptive "
             "comparison of two frozen models; not a validation of the data."
