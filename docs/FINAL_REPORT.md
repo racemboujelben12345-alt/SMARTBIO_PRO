@@ -16,8 +16,12 @@ Base Git (branche `demo/synthetic-e2e`, commits locaux non poussés au
 | Démonstration synthétique | `af8dcd1` |
 | Merge de `main` dans la branche | `b589885` |
 | Labels `data_origin` dérivés des lignes | `b460396` |
-| Freeze refusé sur code non commité | `60c9e6e` (code de la démonstration rejouée, section 3) |
-| Ce rapport | commit de documentation qui suit `60c9e6e` |
+| Freeze refusé sur code non commité | `60c9e6e` |
+| Documentation de l'audit du 2026-12-08 | `5976847` |
+| Règle « source illisible » rendue explicite (comportement inchangé) | `39bd29b` |
+| Espace perdu restauré dans `frozen_protocol.py` (sans effet) | `04c4871` |
+| Décision `reference_type` : option A | `62f591b` (code de la démonstration rejouée, section 3) |
+| Ce rapport | commit de documentation qui suit `62f591b` |
 
 La première version de ce rapport (2026-12-07) avait pour base `main`
 `e4bc8e4`. Ses artefacts de démonstration enregistraient le commit `4904957`,
@@ -45,16 +49,19 @@ Il y a 18 commandes CLI, 60 fichiers Python dans `src/` et 64 fichiers de tests 
 
 ## 2. Tests logiciels réussis
 
-- Suite Python complète : **734 tests réussis, 0 échec** (`python -m pytest`),
-  sur `60c9e6e`, sous Windows avec Python 3.12. Il y en avait 701 sur `af8dcd1` ;
-  les 33 nouveaux couvrent les labels `data_origin` et le freeze lié au code.
+- Suite Python complète : **749 tests réussis, 0 échec** (`python -m pytest`),
+  sur l'arbre de `04c4871` (code identique à `62f591b`), sous Windows avec
+  Python 3.12. Il y en avait 701 sur `af8dcd1` ; les 48 nouveaux couvrent les
+  labels `data_origin` (dont les sources illisibles) et le freeze lié au code.
 - CI GitHub sur `main` `8d47550` : « SmartBio CI » et « SMARTBIO Mobile CI »
   réussies (2026-12-08). La CI n'a **pas** tourné sur les commits locaux de
   cette branche, qui ne sont pas poussés.
 - Les correctifs W3 ont été vérifiés par 17 mutations, toutes détectées. Les
-  correctifs du 2026-12-08 l'ont été par 2 mutations : la vérification
-  limitée aux fichiers suivis fait échouer 4 tests, et l'étiquette SYNTHETIC
-  accordée à des lignes en partie non renseignées en fait échouer 5.
+  correctifs du 2026-12-08 l'ont été par 3 mutations :
+  - vérification limitée aux fichiers suivis : 4 tests échouent ;
+  - étiquette SYNTHETIC accordée à des lignes en partie non renseignées :
+    5 tests échouent ;
+  - règle de la source illisible retirée : 6 tests échouent.
 - Les tests de l'application (`apps/mobile`, `apps/api`) n'ont pas été
   relancés sur cette branche ; leur preuve est la CI de `main`.
 
@@ -79,8 +86,8 @@ La démonstration exécute les vraies commandes CLI dans l'ordre :
 6. `freeze-audit` ;
 7. `scientific-experiment`.
 
-Résultats vérifiés (exécution du 2026-12-08 sur `60c9e6e`, arbre propre,
-`outputs/demo/repro_60c9e6e`, non versionné) :
+Résultats vérifiés (exécution du 2026-12-08 sur `62f591b`, arbre propre,
+`outputs/demo/repro_62f591b`, non versionné) :
 
 | Contrôle | Résultat |
 |---|---|
@@ -90,7 +97,7 @@ Résultats vérifiés (exécution du 2026-12-08 sur `60c9e6e`, arbre propre,
 | `freeze_verified` (rapport et baseline) | `true` (chemin gelé) |
 | Contrôle du contenu des images | PASS |
 | `data_origin` dans `FINAL_DATA_AUDIT.json`, `freeze_audit.json`, `report.json` | `SYNTHETIC`, dérivé des lignes lues par chaque commande |
-| Commit enregistré dans le freeze record | `60c9e6e…`, `software_tree_clean: true` |
+| Commit enregistré dans le freeze record | `62f591ba6c95…`, `software_tree_clean: true` |
 | Reproductibilité | 174 artefacts sur 174 identiques octet pour octet entre deux exécutions ; les 5 logs aussi (information seulement) |
 | Contre-vérification | SHA-256 recalculés sur disque, conformes aux deux manifestes |
 
@@ -100,6 +107,12 @@ champs `data_origin`, et `freeze_record.json` (commit, propreté de l'arbre,
 empreinte d'exécution). Hors de ces champs, ces fichiers sont identiques. Les
 170 autres artefacts (images, tables, partitions) sont identiques octet pour
 octet. Les métriques ci-dessous sont donc inchangées.
+
+Une exécution intermédiaire sur `60c9e6e` a précédé `39bd29b` et `04c4871`.
+Elle a été comparée à celle de `62f591b` : 173 artefacts sur 174 sont
+identiques octet pour octet. Le seul fichier différent, `freeze_record.json`,
+ne change que par le commit enregistré et l'empreinte d'exécution. Les deux
+commits intermédiaires ne changent donc aucune sortie.
 
 **Valeurs produites par le logiciel sur données générées.** Ce ne sont **pas**
 des performances, et elles ne démontrent **aucune** performance analytique ou
