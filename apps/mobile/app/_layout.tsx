@@ -52,7 +52,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <LanguageProvider>
         <AuthProvider>
-          <StatusBar style="dark" />
+          <StatusBar style="light" />
           <AuthNavigatorGate />
         </AuthProvider>
       </LanguageProvider>
