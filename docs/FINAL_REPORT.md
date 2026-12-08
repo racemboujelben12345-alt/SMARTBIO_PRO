@@ -5,13 +5,34 @@
 > disponible ne satisfait le contrat quantitatif strict. SMARTBIO PRO n'a
 > **aucune** performance analytique, clinique ou réelle démontrée et n'est
 > pas un dispositif de diagnostic.
+>
+> La validation scientifique sur données réelles reste **bloquée** pour deux
+> raisons distinctes : aucune donnée admissible (section 4), et les
+> décisions D1 à D8 et propositions N1 à N4 du plan d'analyse
+> (`docs/PREREGISTERED_ANALYSIS_PLAN_V1.md`) qui restent ouvertes. Ce plan
+> est au statut `BROUILLON — NON GELÉ`.
 
-Base Git (branche `demo/synthetic-e2e`, commits locaux non poussés au
-2026-12-08) :
+Base Git : `main` à `6e624ba` (2026-12-08), plus le Research Dashboard
+intégré sur la branche `feat/presentable-version-dashboard` (section 6.1),
+non fusionnée à la date de cette révision.
+
+PR fusionnées dans `main` depuis la version précédente de ce rapport :
+
+| PR | Merge | Contenu |
+|---|---|---|
+| #88 | `8d47550` | rappel de confirmation d'e-mail Supabase durci |
+| #89 | `9682ba2` | démonstration synthétique, audit Mendeley, labels `data_origin` (les commits du tableau suivant) |
+| #90 | `822c578` | plan d'analyse pré-enregistré v1, au statut `BROUILLON — NON GELÉ` |
+| #91 | `f6a4bde` | commande CLI `content-split` |
+| #92 | `ae143ac` | le freeze record synthétique décrit seulement le gate ROI optique réellement appliqué |
+| #93 | `f1bf179` | la comparaison appariée à la baseline enregistre sa graine et sa méthode d'intervalle |
+| #94 | `6e624ba` | journal du plan d'analyse corrigé (intégration par la PR #90) |
+
+Commits de la PR #89, aujourd'hui dans `main` :
 
 | Élément | Commit |
 |---|---|
-| `main` intégré | `8d47550` (PR #88), qui contient l'application `1f15659` |
+| `main` intégré dans la branche de démonstration | `8d47550` (PR #88), qui contient l'application `1f15659` |
 | Audit Mendeley | `4904957` |
 | Démonstration synthétique | `af8dcd1` |
 | Merge de `main` dans la branche | `b589885` |
@@ -21,7 +42,7 @@ Base Git (branche `demo/synthetic-e2e`, commits locaux non poussés au
 | Règle « source illisible » rendue explicite (comportement inchangé) | `39bd29b` |
 | Espace perdu restauré dans `frozen_protocol.py` (sans effet) | `04c4871` |
 | Décision `reference_type` : option A | `62f591b` (code de la démonstration rejouée, section 3) |
-| Ce rapport | commit de documentation qui suit `62f591b` |
+| Version précédente de ce rapport | `4db5328` |
 
 La première version de ce rapport (2026-12-07) avait pour base `main`
 `e4bc8e4`. Ses artefacts de démonstration enregistraient le commit `4904957`,
@@ -43,19 +64,45 @@ qui ne contient pas le code de la démonstration (section 3.1).
 | Démonstration | jeu synthétique identifié, freeze record, chaîne CLI complète, contrôle de reproductibilité | `synthetic_demo.py`, `scripts/synthetic_e2e_demo.py` |
 | Provenance des sorties | `data_origin` (SYNTHETIC, MIXED ou UNKNOWN) dérivé des lignes lues, dans l'audit, le freeze-audit et le rapport d'expérience (2026-12-08) | `data_origin.py` |
 | Freeze lié au code | freeze refusé si des fichiers sont modifiés ou non suivis ; le freeze-audit rejette un record qui se déclare non propre (2026-12-08) | `synthetic_demo.py`, `frozen_protocol.py` |
+| Partition par contenu | commande `content-split` : partition patient- et contenu-disjointe (PR #91) | `splits.py`, `cli.py` |
 | Application (depuis `main`) | app Expo / React Native (web PWA, Android, iOS), API Node, schéma Supabase avec RLS ; voir section 6 | `apps/mobile`, `apps/api`, `supabase/` |
+| Research Dashboard (branche `feat/presentable-version-dashboard`) | visionneuse locale en lecture seule des artefacts déjà produits, avec le `data_origin` de chacun ; voir section 6.1 | `dashboard/`, `smartbio/dashboard_data.py` |
 
-Il y a 18 commandes CLI, 60 fichiers Python dans `src/` et 64 fichiers de tests Python.
+Il y a 19 commandes CLI (comptées dans `cli.py`). Avec le dashboard, il y a 61
+fichiers Python dans `src/` et 66 fichiers de tests Python (60 et 64 sur
+`main` `6e624ba`).
+
+### 1.1 Intégré, partiel ou seulement implémenté
+
+Un module testé n'est pas pour autant utilisé par le pipeline. Le tableau
+distingue ce que la chaîne gelée (`scientific-experiment`) exécute réellement.
+
+| Statut | Modules | Preuve |
+|---|---|---|
+| **Intégré** à la chaîne gelée et exercé de bout en bout (sur données synthétiques seulement) | ingestion et table canonique, contrats stricts, gate de qualité et features, partitions et doublons, freeze et freeze-audit, modèles (`regression.py`), métriques et intervalles par patient, calibration conforme, baseline sans optique, `data_origin` | démonstration synthétique (section 3) |
+| **Partiel** | adaptateurs SEWA et Fingertip (testés sur fixtures, jamais sur leurs fichiers réels, absents en local) ; ROI (contrat strict, pilote manuel de 36 images, pas d'accord inter-annotateurs) ; API et application (aucun résultat du pipeline affiché) | sections 4 et 6 |
+| **Implémenté et testé, non intégré** : aucun code de production ne l'appelle | `calibration.py` (calibration affine, `calibration_id = "none"` dans l'expérience), `calibration_transfer.py`, `external_validation.py`, `device_robustness.py`, `nested_selection.py`, `uncertainty_calibration.py`, `subgroup_robustness.py`, `temporal_stability.py`, `acquisition_perturbation.py`, `repeatability.py`, `measurement_agreement.py`, `agreement_inference.py`, `method_comparison.py`, `residual_diagnostics.py`, `scientific_validation.py`, `robustness.py`, `evaluation.py` | aucun import de ces modules dans `src/` hors tests |
+| **Non commencé** | calibration adaptative (E2) | plan d'analyse, E2 |
+
+Conséquence : parmi E1 à E6, seule la comparaison à la baseline sans optique
+est exécutable de bout en bout aujourd'hui (plan d'analyse, §4 et §5).
 
 ## 2. Tests logiciels réussis
 
-- Suite Python complète : **749 tests réussis, 0 échec** (`python -m pytest`),
-  sur l'arbre de `04c4871` (code identique à `62f591b`), sous Windows avec
-  Python 3.12. Il y en avait 701 sur `af8dcd1` ; les 48 nouveaux couvrent les
-  labels `data_origin` (dont les sources illisibles) et le freeze lié au code.
-- CI GitHub sur `main` `8d47550` : « SmartBio CI » et « SMARTBIO Mobile CI »
-  réussies (2026-12-08). La CI n'a **pas** tourné sur les commits locaux de
-  cette branche, qui ne sont pas poussés.
+- Suite Python complète, vérifiée le 2026-12-08 sous Windows avec
+  Python 3.12.16 (`python -m pytest`) :
+  - **757 tests réussis, 0 échec** sur le code de `main` (`f1bf179`, dont
+    `src/` et `tests/` sont identiques à ceux de `6e624ba`) ;
+  - **780 tests réussis, 0 échec** sur la branche du dashboard, avec l'extra
+    `dashboard` installé. Les 23 nouveaux tests couvrent le dashboard :
+    13 pour ses fonctions d'aide, 10 qui exécutent les pages Streamlit.
+  - Sans l'extra `dashboard` (cas de la CI, qui installe `.[dev]`), les tests
+    des pages Streamlit sont ignorés ; ceux des fonctions d'aide s'exécutent.
+  - Historique : 701 tests sur `af8dcd1`, 749 sur `04c4871`.
+- CI GitHub : « SmartBio CI » réussie sur `main` `6e624ba` (Python 3.10 à
+  3.14 sous Ubuntu, 3.14 sous Windows). « SMARTBIO Mobile CI » réussie sur
+  `8d47550` ; `apps/`, `package.json` et `package-lock.json` n'ont pas changé
+  depuis.
 - Les correctifs W3 ont été vérifiés par 17 mutations, toutes détectées. Les
   correctifs du 2026-12-08 l'ont été par 3 mutations :
   - vérification limitée aux fichiers suivis : 4 tests échouent ;
@@ -63,7 +110,7 @@ Il y a 18 commandes CLI, 60 fichiers Python dans `src/` et 64 fichiers de tests 
     5 tests échouent ;
   - règle de la source illisible retirée : 6 tests échouent.
 - Les tests de l'application (`apps/mobile`, `apps/api`) n'ont pas été
-  relancés sur cette branche ; leur preuve est la CI de `main`.
+  relancés localement ; leur preuve est la « SMARTBIO Mobile CI » de `main`.
 
 Un test réussi prouve un comportement du logiciel. Il ne prouve rien sur la
 validité biomédicale.
@@ -85,6 +132,15 @@ La démonstration exécute les vraies commandes CLI dans l'ordre :
 5. freeze record ;
 6. `freeze-audit` ;
 7. `scientific-experiment`.
+
+**La démonstration n'a pas été rejouée sur `main` `6e624ba`.** Depuis
+`62f591b`, les PR #92 et #93 modifient des sorties de la démonstration : la
+description du gate dans le freeze record synthétique (#92), et deux champs
+ajoutés à la comparaison appariée du rapport, `random_seed` et
+`confidence_interval_method` (#93). Les artefacts de `main` ne sont donc pas
+identiques octet pour octet à ceux décrits ci-dessous. Selon les deux PR,
+aucun calcul n'a changé, mais cela n'a pas été vérifié par une nouvelle
+exécution.
 
 Résultats vérifiés (exécution du 2026-12-08 sur `62f591b`, arbre propre,
 `outputs/demo/repro_62f591b`, non versionné) :
@@ -227,11 +283,14 @@ Rapports : `docs/audits/2026-11-03-neojaundice-file-audit.md`,
 | Affichage des résultats scientifiques dans l'application | voir ci-dessous |
 | Campagne d'acquisition propre (protocole à 50 sujets) | éthique et matériel hors du délai du projet |
 | Changement de `reference_type` pour les données synthétiques | non fait, par décision : option A, statu quo documenté, retenue le 2026-12-08 (`docs/audits/2026-12-08-reference-type-synthetic-decision.md` §6) |
-| CI sur les commits de cette branche | commits locaux non poussés |
+| Décisions D1 à D8, propositions N1 à N4, gel du plan d'analyse | décisions de l'équipe et des encadrants en attente ; plan `BROUILLON — NON GELÉ` ; aucune analyse confirmatoire possible avant |
+| Branchement des modules « implémentés, non intégrés » (section 1.1), dont la calibration affine (E1) | non fait ; sans données admissibles, il ne produirait aucun résultat réel |
+| Calibration adaptative (E2) | méthode non définie (décision D6) |
+| Données Hb (SEWA, Fingertip) | absentes en local ; accès SEWA soumis à un accord ; licence des fichiers Fingertip non établie |
 
-**Statut de l'application après le merge de `main` (`b589885`).**
-L'application est intégrée à `main` par `1f15659` ; le rappel de confirmation
-d'e-mail Supabase a été durci par la PR #88. Elle comprend :
+**Statut de l'application.**
+L'application est intégrée à `main` par `1f15659` (PR #83) ; le rappel de
+confirmation d'e-mail Supabase a été durci par la PR #88. Elle comprend :
 
 - `apps/mobile` : application Expo / React Native (web PWA, Android, iOS
   via EAS), authentification Supabase (e-mail et Google OAuth). Les
@@ -248,3 +307,46 @@ L'application **n'affiche aucun résultat** du pipeline Python, ni réel, ni
 synthétique. Si elle en affiche un jour, elle devra montrer le champ
 `data_origin` de chaque artefact (feuille de route, phase 10). Le déploiement
 réel (projet Supabase, OAuth, builds EAS) n'a pas été vérifié ici.
+
+### 6.1 Research Dashboard
+
+Le dashboard Streamlit de la PR #81 avait été fermé sans merge, remplacé par
+l'application de la PR #83. Comme celle-ci n'affiche aucun résultat du
+pipeline, le dashboard est récupéré sur la branche
+`feat/presentable-version-dashboard`, **non fusionnée à la date de cette
+révision**, comme visionneuse locale complémentaire. Il ne remplace pas
+l'application.
+
+- **Ce qu'il fait** : il lit en local, sans rien écrire dans le dépôt, les CSV
+  de `data/canonical/` et les CSV et JSON de `outputs/` et `reports/`. Il
+  propose 6 espaces de travail : vue d'ensemble, explorateur de tables, images
+  avec le rectangle ROI déclaré, qualité et provenance, rapports
+  d'expérience, inventaire des artefacts.
+- **Provenance** : chaque table et chaque rapport est affiché avec son
+  `data_origin`, lu dans le fichier ou dérivé des lignes par la règle de
+  `smartbio.data_origin`. Un rapport sans label (produit avant l'ajout du
+  label) est affiché « origin NOT RECORDED », jamais comme une donnée réelle.
+  Le dashboard ne déduit jamais une origine d'un nom de dossier.
+- **Éligibilité** : la page qualité affiche le résultat du gate strict du
+  projet (`assess_quantitative_eligibility`, inchangé). Sur la table
+  NeoJaundice locale, il donne **FAIL** sur 2 235 lignes, avec
+  `data_origin: UNKNOWN`, ce qui concorde avec la section 4.
+- **Ce qu'il ne fait pas** : aucun entraînement, aucune métrique calculée,
+  aucun envoi de données, aucune requête réseau de la page. Les chiffres
+  affichés sont des comptes de fichiers locaux ou des valeurs lues dans des
+  rapports existants. Ce ne sont pas des résultats cliniques ou analytiques.
+- **Vérification** : les 6 pages s'exécutent sans erreur dans le harnais de
+  test Streamlit, sur un dossier temporaire et sur les artefacts locaux réels.
+  Le serveur démarre (`/_stcore/health` répond `ok`, page principale en
+  HTTP 200). Avec `--server.address localhost`, il n'écoute que sur
+  `127.0.0.1`.
+- **Correctifs par rapport à la PR #81** : affichage de `data_origin` ; un
+  statut négatif comme `not_eligible` n'est plus affiché en vert ; le gate
+  strict du projet remplace des contrôles ad hoc ; l'appel à `reset_index`,
+  qui plantait avec pandas 3, est corrigé ; suppression du chargement de
+  polices Google ; tests réels à la place de tests qui ne touchaient pas le
+  dashboard.
+- **Limites** : la CI n'installe pas l'extra `dashboard`, donc les tests des
+  pages Streamlit n'y tournent pas ; ils ont été exécutés localement
+  (Streamlit 1.68, Plotly 7.2). Le rectangle ROI est affiché tel que déclaré,
+  sans validation. Lancement : `dashboard/README.md`.
