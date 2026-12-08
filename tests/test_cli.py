@@ -95,6 +95,49 @@ def test_cli_canonicalize_and_split_preserve_leading_zero_identities(tmp_path, m
         observed_patients.extend(part["patient_id"].tolist())
     assert sorted(observed_patients) == expected_pids
 
+    # Exercise the content-aware CLI using synthetic images only.
+    content_prefix = tmp_path / "content-splits" / "neojaundice"
+    assert not content_prefix.parent.exists()
+
+    _run_cli(
+        monkeypatch,
+        [
+            "content-split",
+            "--metadata", str(canonical_csv),
+            "--output", str(content_prefix),
+            "--seed", "42",
+        ],
+    )
+
+    content_parts = {}
+    for name in ("train", "validation", "test"):
+        part_path = Path(f"{content_prefix}_{name}.csv")
+        assert part_path.is_file()
+        content_parts[name] = pd.read_csv(
+            part_path,
+            dtype={"patient_id": "string", "image_id": "string"},
+        )
+
+    manifest_path = Path(f"{content_prefix}_manifest.json")
+    assert manifest_path.is_file()
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["total_images"] == len(canonical)
+    assert sum(
+        len(part) for part in content_parts.values()
+    ) == len(canonical)
+    assert manifest["all_input_rows_retained"] is True
+    assert manifest["patient_overlap"] is False
+    assert manifest["exact_sha256_overlap"] is False
+    assert manifest["clinical_validation_claimed"] is False
+
+    observed_content_patients = [
+        patient
+        for part in content_parts.values()
+        for patient in part["patient_id"].tolist()
+    ]
+    assert sorted(observed_content_patients) == expected_pids
+
 
 @pytest.mark.parametrize(
     ("x0", "y0", "x1", "y1", "should_pass"),
@@ -137,3 +180,42 @@ def test_cli_optical_audit_enforces_roi_geometry(tmp_path, monkeypatch, x0, y0, 
         result = pd.read_csv(out_csv)
         assert bool(result.loc[0, "passed"]) is False
         assert "ROI" in str(result.loc[0, "error"])
+
+
+def test_cli_content_split_refuses_unreadable_images_without_outputs(
+    tmp_path, monkeypatch
+):
+    image_path = tmp_path / "unreadable.jpg"
+    image_path.write_bytes(b"not-a-valid-image")
+
+    metadata_csv = tmp_path / "canonical.csv"
+    pd.DataFrame([{
+        "patient_id": "0001",
+        "image_id": "0001-1",
+        "image_path": str(image_path),
+        "biomarker": "bilirubin",
+        "target_value": 12.0,
+    }]).to_csv(metadata_csv, index=False)
+
+    output_prefix = tmp_path / "content_split" / "neojaundice"
+
+    with pytest.raises(
+        SystemExit,
+        match="0 missing images and 1 unreadable images",
+    ):
+        _run_cli(
+            monkeypatch,
+            [
+                "content-split",
+                "--metadata", str(metadata_csv),
+                "--output", str(output_prefix),
+            ],
+        )
+
+    expected_outputs = [
+        Path(f"{output_prefix}_{name}.csv")
+        for name in ("train", "validation", "test")
+    ]
+    expected_outputs.append(Path(f"{output_prefix}_manifest.json"))
+
+    assert all(not path.exists() for path in expected_outputs)
