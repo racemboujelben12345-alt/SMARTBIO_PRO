@@ -1,4 +1,4 @@
-# SMARTBIO PRO — Rapport final (2026-12-07)
+# SMARTBIO PRO — Rapport final (2026-12-07, révisé le 2026-12-08)
 
 > **Statut : prototype expérimental de recherche.** Le pipeline est validé
 > **logiciellement**, sur données **synthétiques**. Aucune donnée réelle
@@ -6,8 +6,22 @@
 > **aucune** performance analytique, clinique ou réelle démontrée et n'est
 > pas un dispositif de diagnostic.
 
-Base : `main` `e4bc8e4`, plus la branche d'audit Mendeley (`49049575`) et la
-branche de démonstration (ce document).
+Base Git (branche `demo/synthetic-e2e`, commits locaux non poussés au
+2026-12-08) :
+
+| Élément | Commit |
+|---|---|
+| `main` intégré | `8d47550` (PR #88), qui contient l'application `1f15659` |
+| Audit Mendeley | `4904957` |
+| Démonstration synthétique | `af8dcd1` |
+| Merge de `main` dans la branche | `b589885` |
+| Labels `data_origin` dérivés des lignes | `b460396` |
+| Freeze refusé sur code non commité | `60c9e6e` (code de la démonstration rejouée, section 3) |
+| Ce rapport | commit de documentation qui suit `60c9e6e` |
+
+La première version de ce rapport (2026-12-07) avait pour base `main`
+`e4bc8e4`. Ses artefacts de démonstration enregistraient le commit `4904957`,
+qui ne contient pas le code de la démonstration (section 3.1).
 
 ## 1. Fonctionnalités implémentées
 
@@ -21,16 +35,28 @@ branche de démonstration (ce document).
 | Protocole gelé | audit du freeze record ; liaison SHA-256 des fichiers ; contrôle du contenu des images (W4) | `frozen_protocol.py`, `scientific_experiment.py` |
 | Évaluation | métriques, intervalles bootstrap par patient, calibration conforme par patient (W5) | `patient_aggregation.py`, `uncertainty.py`, `benchmark.py` |
 | Baseline | baseline covariables seules ou intercept seul, comparaison appariée par patient (W3) | `covariate_baseline.py` |
-| Audits de datasets | NeoJaundice ; Mendeley Neonatal Jaundice (nouveau) | `neojaundice_audit.py`, `mendeley_neonatal_audit.py` |
-| Démonstration | jeu synthétique identifié, freeze record, chaîne CLI complète, contrôle de reproductibilité (nouveau) | `synthetic_demo.py`, `scripts/synthetic_e2e_demo.py` |
+| Audits de datasets | NeoJaundice ; Mendeley Neonatal Jaundice | `neojaundice_audit.py`, `mendeley_neonatal_audit.py` |
+| Démonstration | jeu synthétique identifié, freeze record, chaîne CLI complète, contrôle de reproductibilité | `synthetic_demo.py`, `scripts/synthetic_e2e_demo.py` |
+| Provenance des sorties | `data_origin` (SYNTHETIC, MIXED ou UNKNOWN) dérivé des lignes lues, dans l'audit, le freeze-audit et le rapport d'expérience (2026-12-08) | `data_origin.py` |
+| Freeze lié au code | freeze refusé si des fichiers sont modifiés ou non suivis ; le freeze-audit rejette un record qui se déclare non propre (2026-12-08) | `synthetic_demo.py`, `frozen_protocol.py` |
+| Application (depuis `main`) | app Expo / React Native (web PWA, Android, iOS), API Node, schéma Supabase avec RLS ; voir section 6 | `apps/mobile`, `apps/api`, `supabase/` |
 
-Il y a 18 commandes CLI, 59 fichiers Python dans `src/` et 62 fichiers de tests.
+Il y a 18 commandes CLI, 60 fichiers Python dans `src/` et 64 fichiers de tests Python.
 
 ## 2. Tests logiciels réussis
 
-- Suite complète : **701 tests réussis, 0 échec** (`python -m pytest`), sur cette branche.
-- La CI GitHub (Python 3.10 à 3.14 sous Ubuntu, 3.14 sous Windows) a réussi sur `main` `e4bc8e4`.
-- Les correctifs W3 ont été vérifiés par 17 mutations, toutes détectées.
+- Suite Python complète : **734 tests réussis, 0 échec** (`python -m pytest`),
+  sur `60c9e6e`, sous Windows avec Python 3.12. Il y en avait 701 sur `af8dcd1` ;
+  les 33 nouveaux couvrent les labels `data_origin` et le freeze lié au code.
+- CI GitHub sur `main` `8d47550` : « SmartBio CI » et « SMARTBIO Mobile CI »
+  réussies (2026-12-08). La CI n'a **pas** tourné sur les commits locaux de
+  cette branche, qui ne sont pas poussés.
+- Les correctifs W3 ont été vérifiés par 17 mutations, toutes détectées. Les
+  correctifs du 2026-12-08 l'ont été par 2 mutations : la vérification
+  limitée aux fichiers suivis fait échouer 4 tests, et l'étiquette SYNTHETIC
+  accordée à des lignes en partie non renseignées en fait échouer 5.
+- Les tests de l'application (`apps/mobile`, `apps/api`) n'ont pas été
+  relancés sur cette branche ; leur preuve est la CI de `main`.
 
 Un test réussi prouve un comportement du logiciel. Il ne prouve rien sur la
 validité biomédicale.
@@ -53,7 +79,8 @@ La démonstration exécute les vraies commandes CLI dans l'ordre :
 6. `freeze-audit` ;
 7. `scientific-experiment`.
 
-Résultats vérifiés :
+Résultats vérifiés (exécution du 2026-12-08 sur `60c9e6e`, arbre propre,
+`outputs/demo/repro_60c9e6e`, non versionné) :
 
 | Contrôle | Résultat |
 |---|---|
@@ -62,22 +89,76 @@ Résultats vérifiés :
 | Audit du freeze record | valide |
 | `freeze_verified` (rapport et baseline) | `true` (chemin gelé) |
 | Contrôle du contenu des images | PASS |
-| Reproductibilité | 174 artefacts sur 174 identiques octet pour octet entre deux exécutions |
+| `data_origin` dans `FINAL_DATA_AUDIT.json`, `freeze_audit.json`, `report.json` | `SYNTHETIC`, dérivé des lignes lues par chaque commande |
+| Commit enregistré dans le freeze record | `60c9e6e…`, `software_tree_clean: true` |
+| Reproductibilité | 174 artefacts sur 174 identiques octet pour octet entre deux exécutions ; les 5 logs aussi (information seulement) |
+| Contre-vérification | SHA-256 recalculés sur disque, conformes aux deux manifestes |
+
+Par rapport aux artefacts du 2026-12-07, seuls 4 fichiers diffèrent :
+`FINAL_DATA_AUDIT.json`, `freeze_audit.json` et `report.json`, qui gagnent les
+champs `data_origin`, et `freeze_record.json` (commit, propreté de l'arbre,
+empreinte d'exécution). Hors de ces champs, ces fichiers sont identiques. Les
+170 autres artefacts (images, tables, partitions) sont identiques octet pour
+octet. Les métriques ci-dessous sont donc inchangées.
 
 **Valeurs produites par le logiciel sur données générées.** Ce ne sont **pas**
-des performances.
+des performances, et elles ne démontrent **aucune** performance analytique ou
+clinique. Elles ne concernent que des données synthétiques.
 
 | Sortie (13 patients synthétiques de test) | Modèle optique | Baseline intercept seul |
 |---|---|---|
 | MAE (mg/dL synthétiques) | 2,20 | 4,05 |
-| Couverture de l'intervalle à 90 % nominal | 0,69 | — |
+| Couverture de l'intervalle à 90 % nominal | 9/13 = 0,69 | — |
 
 Ces chiffres montrent seulement que la chaîne calcule et compare des
-grandeurs au niveau patient. La couverture inférieure au nominal sur 13
-patients est un comportement d'échantillon minuscule ; elle est rapportée
-telle quelle. Les images ont été générées pour que la couleur dépende de la
-target : l'écart avec la baseline est une propriété du générateur, pas une
-découverte.
+grandeurs au niveau patient. Les images ont été générées pour que la couleur
+dépende de la target : l'écart avec la baseline est une propriété du
+générateur, pas une découverte.
+
+### 3.1 Lecture prudente de la couverture 9/13
+
+- **Le calcul est exact.** Un recalcul indépendant (scikit-learn,
+  `StandardScaler` + `Ridge(alpha=1)`, moyenne des prédictions par patient)
+  redonne les valeurs du rapport. Avec 11 patients de calibration et
+  α = 0,10, le rang conforme est ⌈12 × 0,9⌉ = 11 : le quantile est le **plus
+  grand** des 11 résidus de calibration, q = 2,199 mg/dL synthétiques. Quatre
+  patients de test ont un résidu supérieur (2,91 ; 3,62 ; 5,53 ; 6,21).
+- **La garantie est marginale.** La garantie conforme (≥ 90 %) porte sur la
+  moyenne de nombreux tirages de calibration et de test. Elle ne porte pas sur
+  un tirage particulier. Avec 11 patients de calibration, la couverture d'un
+  tirage varie beaucoup.
+- **Le résultat est peu fréquent mais compatible.** Si les patients sont
+  échangeables, la probabilité d'observer au plus 9 patients couverts sur 13
+  vaut environ 6,7 % (loi bêta-binomiale). Ce n'est pas une anomalie
+  démontrée, ni une preuve de bon fonctionnement.
+- **La dispersion diffère entre calibration et test.** Le RMSE vaut 1,52 en
+  calibration et 2,85 en test, avec un biais de +1,15 en test. La cause n'est
+  pas établie. Une piste non vérifiée est le décalage de teinte aléatoire
+  propre à chaque patient dans le générateur.
+- **Aucune conclusion n'est tirée**, ni sur la méthode conforme, ni sur une
+  performance future. Un échantillon plus grand ou des tirages répétés seraient
+  nécessaires pour aller plus loin ; ils n'ont pas été faits.
+
+### 3.2 Provenance des artefacts et périmètre de la comparaison
+
+- `FINAL_DATA_AUDIT.json` et `freeze_audit.json` ne portaient aucun marqueur
+  synthétique avant `b460396`. Copiés hors de leur dossier, ils ne se
+  distinguaient pas d'un PASS sur données réelles. Ils portent désormais
+  `data_origin`, dérivé des lignes : une provenance mixte donne `MIXED`, une
+  provenance absente donne `UNKNOWN`, jamais `SYNTHETIC`.
+- Les artefacts du 2026-12-07 enregistraient le commit `4904957`. Le code de
+  la démonstration, alors non suivi par Git, n'était pas détecté. Depuis
+  `60c9e6e`, la démonstration refuse de démarrer si l'arbre contient un fichier
+  modifié ou non suivi, et le freeze-audit rejette un record qui se déclare
+  non propre.
+- Les 174 artefacts comparés excluent deux sortes de fichiers :
+  - `demo_manifest.json`, qui est l'index des empreintes comparées ;
+  - les 5 logs, qui sont des transcriptions console. Leur sortie standard
+    répète des JSON déjà comparés, et leur sortie d'erreur dépend des
+    bibliothèques installées.
+
+  Les logs sont comparés à part, à titre d'information. L'ancienne
+  justification (« les logs contiennent des chemins absolus ») était inexacte.
 
 ## 4. Audits des datasets réels (qualité et éligibilité, pas de validation)
 
@@ -107,7 +188,12 @@ Rapports : `docs/audits/2026-11-03-neojaundice-file-audit.md`,
 - La provenance des covariables est enregistrée mais non vérifiable par le
   logiciel. Aucune covariable NeoJaundice n'est activée.
 - La reproductibilité octet pour octet n'est démontrée que sur une même
-  machine et un même environnement.
+  machine et un même environnement (Windows 11, Python 3.12.16, numpy 2.5.5,
+  pandas 3.1.2, scikit-learn 1.9.1).
+- Les lignes synthétiques portent `reference_type = validated_reference`,
+  l'une des deux seules valeurs admises par le contrat. Ce n'est pas une
+  référence de mesure. Une décision est en attente :
+  `docs/audits/2026-12-08-reference-type-synthetic-decision.md`.
 - Les données synthétiques sont construites pour être apprenables ; elles ne
   disent rien de la physiologie ni de la transférabilité.
 
@@ -121,5 +207,27 @@ Rapports : `docs/audits/2026-11-03-neojaundice-file-audit.md`,
 | Décision sur les 6 doublons inter-patients de NeoJaundice (W1) | décision humaine en attente |
 | Valeurs TSB/TcB de Mendeley et provenance de NeoJaundice | à demander aux auteurs ; rien n'a été inféré |
 | Accord inter-annotateurs sur les ROI | non réalisé |
-| Application intégrée à `main` | la PR #83 (React Native + API) est en brouillon et non intégrée ; elle n'affiche pas les résultats |
+| Affichage des résultats scientifiques dans l'application | voir ci-dessous |
 | Campagne d'acquisition propre (protocole à 50 sujets) | éthique et matériel hors du délai du projet |
+| Décision sur `reference_type` des données synthétiques | décision humaine en attente (`docs/audits/2026-12-08-reference-type-synthetic-decision.md`) |
+| CI sur les commits de cette branche | commits locaux non poussés |
+
+**Statut de l'application après le merge de `main` (`b589885`).**
+L'application est intégrée à `main` par `1f15659` ; le rappel de confirmation
+d'e-mail Supabase a été durci par la PR #88. Elle comprend :
+
+- `apps/mobile` : application Expo / React Native (web PWA, Android, iOS
+  via EAS), authentification Supabase (e-mail et Google OAuth). Les
+  photos restent sur l'appareil.
+- `apps/api` : API Node / Express. `/research/overview` liste seulement les
+  **noms** de fichiers JSON/CSV du dossier `SMARTBIO_ARTIFACTS_DIR`, sans leur
+  contenu, avec `analysisAvailable: false`. `/research/pipeline-status`
+  renvoie une description statique : `clinicalValidation: not_validated`,
+  inférence mobile `unavailable`.
+- `supabase/migrations/001_initial_schema.sql` : tables `user_profiles` et
+  `research_sessions`, avec RLS, sans images.
+
+L'application **n'affiche aucun résultat** du pipeline Python, ni réel, ni
+synthétique. Si elle en affiche un jour, elle devra montrer le champ
+`data_origin` de chaque artefact (feuille de route, phase 10). Le déploiement
+réel (projet Supabase, OAuth, builds EAS) n'a pas été vérifié ici.

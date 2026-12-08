@@ -29,6 +29,14 @@ python -m pytest tests/test_synthetic_demo.py
 The output folder must be new; `outputs/` is git-ignored. Nothing outside it
 is written.
 
+The working tree must be clean: no modified, staged or **untracked** file
+(ignored files such as `outputs/` do not count). Otherwise the demo stops
+before writing anything, because the freeze record would name a commit that
+does not contain the code that runs. `build_freeze_record` refuses the same
+case. A record built with `require_clean=False` says `software_tree_clean:
+false`, and `freeze-audit` rejects it. The tests fix the git state, so
+`pytest` works on a checkout with uncommitted changes.
+
 ## 3. Chain
 
 | Step | What runs | Guard exercised |
@@ -45,6 +53,48 @@ The split's `validation` partition is used as the calibration partition.
 
 `demo_manifest.json` lists the steps, their commands, the checks and the
 SHA-256 of every artefact. Logs are in `logs/`.
+
+### Provenance label in every audit output
+
+`audit/FINAL_DATA_AUDIT.json`, `freeze_audit.json` and `report.json` carry
+`data_origin` and `data_origin_detail` (`smartbio.data_origin`). Each command
+derives the label from the rows it read; the caller never asserts it:
+
+| Rows read | `data_origin` |
+|---|---|
+| every row has the same value, e.g. `SYNTHETIC` | that value |
+| two or more values, or some rows without a value | `MIXED` |
+| no `data_origin` column, no value, or an input that could not be read | `UNKNOWN` |
+
+`MIXED` and `UNKNOWN` never say the data are synthetic. The label changes no
+check, threshold or metric. The manifest repeats the three labels and
+`software_tree_clean` under `checks`.
+
+### What the reproducibility check compares
+
+`--check-reproducible` compares the SHA-256 of 174 artefacts for the default
+demo:
+
+- 160 images;
+- `canonical.csv` and `features.csv`;
+- 3 partitions;
+- 6 audit files;
+- `freeze_record.json`, `freeze_audit.json` and `report.json`.
+
+Two kinds of file are left out of that count:
+
+- `demo_manifest.json` is the index of the comparison: it holds the
+  artefacts' hashes, so it adds no independent evidence (and a file cannot
+  list its own hash).
+- `logs/*.log` (5 files) are console transcripts, not pipeline outputs. Their
+  stdout repeats JSON already compared; their stderr carries whatever Python
+  and the libraries print, which depends on the installed environment. They
+  are hashed and compared separately under `logs_informational`, which never
+  sets the verdict. (The 2026-12-07 note said logs echo absolute paths; they
+  do not. In every run so far the logs and the manifest were identical too.)
+
+Artefacts from different commits differ in `freeze_record.json`
+(`software_commit`, `runtime_manifest_hash`). Compare runs of the same commit.
 
 ## 4. How the synthetic data are built
 
