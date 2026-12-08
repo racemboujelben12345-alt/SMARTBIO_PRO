@@ -5,6 +5,7 @@ import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import type { Session, User } from "@supabase/supabase-js";
 import { formatAuthError } from "../lib/authErrors";
+import { parseAuthCallbackParams } from "../lib/authCallback";
 import { fetchUserProfile, upsertUserProfile } from "../lib/researchData";
 import {
   getAuthRedirectUrl,
@@ -70,39 +71,6 @@ function fallbackProfileFromUser(user: User): UserProfile {
   };
 }
 
-function parseCallbackParams(url: string): {
-  code?: string;
-  accessToken?: string;
-  refreshToken?: string;
-  errorDescription?: string;
-} {
-  const [withoutHash, hashPart = ""] = url.split("#");
-  const queryPart = withoutHash.includes("?")
-    ? withoutHash.split("?")[1] ?? ""
-    : "";
-
-  const queryParams = new URLSearchParams(queryPart);
-  const hashParams = new URLSearchParams(hashPart);
-
-  return {
-    code: queryParams.get("code") || hashParams.get("code") || undefined,
-    accessToken:
-      hashParams.get("access_token") ||
-      queryParams.get("access_token") ||
-      undefined,
-    refreshToken:
-      hashParams.get("refresh_token") ||
-      queryParams.get("refresh_token") ||
-      undefined,
-    errorDescription:
-      queryParams.get("error_description") ||
-      hashParams.get("error_description") ||
-      queryParams.get("error") ||
-      hashParams.get("error") ||
-      undefined,
-  };
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [initializing, setInitializing] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
@@ -147,11 +115,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const handleAuthCallbackUrl = useCallback(async (url: string) => {
     if (!supabase) return false;
 
-    const { code, accessToken, refreshToken, errorDescription } =
-      parseCallbackParams(url);
+    const {
+      code,
+      accessToken,
+      refreshToken,
+      tokenHash,
+      type,
+      errorDescription,
+    } = parseAuthCallbackParams(url);
 
+    // URLSearchParams already decodes query values; do not decode a second time.
     if (errorDescription) {
-      throw new Error(decodeURIComponent(errorDescription));
+      throw new Error(errorDescription);
+    }
+
+    // Email confirmation links using TokenHash are verified only after
+    // the user explicitly presses the confirmation button on the callback page.
+    if (tokenHash) {
+      if (type !== "email") {
+        throw new Error("Unsupported email confirmation type.");
+      }
+
+      const { error } = await supabase.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: "email",
+      });
+      if (error) throw new Error(formatAuthError(error));
+      return true;
     }
 
     // On web, detectSessionInUrl may have already exchanged the PKCE code on boot.
@@ -206,6 +196,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
 
     const linkSub = Linking.addEventListener("url", (event) => {
+      // TokenHash email confirmations must wait for the explicit button.
+      if (parseAuthCallbackParams(event.url).tokenHash) return;
+
       handleAuthCallbackUrl(event.url).catch(() => {
         // Callback errors are surfaced in interactive flows
       });

@@ -19,10 +19,11 @@ function AuthNavigatorGate() {
 
     const firstSegment = segments[0];
     const inAuthGroup = firstSegment === "auth";
+    const isAuthCallback = inAuthGroup && segments[1] === "callback";
 
     if (!session && !inAuthGroup) {
       router.replace("/auth");
-    } else if (session && inAuthGroup) {
+    } else if (session && inAuthGroup && !isAuthCallback) {
       router.replace("/(tabs)");
     }
   }, [initializing, router, segments, session]);

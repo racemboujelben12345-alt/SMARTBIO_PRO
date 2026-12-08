@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { formatAuthError } from "../src/lib/authErrors.js";
+import { parseAuthCallbackParams } from "../src/lib/authCallback.js";
 import {
   validateAuthForm,
   validateEmailInput,
@@ -142,4 +143,23 @@ test("PWA manifest, service worker, and icon assets are present and consistent",
   );
   assert.match(swSource, /\/api\//);
   assert.match(swSource, /url\.origin !== self\.location\.origin/);
+});
+
+
+test("auth callback parser reads TokenHash confirmation links without consuming them", () => {
+  const parsed = parseAuthCallbackParams(
+    "http://localhost:8081/auth/callback?token_hash=sample-hash&type=email",
+  );
+
+  assert.equal(parsed.tokenHash, "sample-hash");
+  assert.equal(parsed.type, "email");
+  assert.equal(parsed.code, undefined);
+});
+
+test("auth callback parser decodes error descriptions exactly once", () => {
+  const parsed = parseAuthCallbackParams(
+    "http://localhost:8081/auth/callback?error_description=Email%20link%20is%20invalid",
+  );
+
+  assert.equal(parsed.errorDescription, "Email link is invalid");
 });
