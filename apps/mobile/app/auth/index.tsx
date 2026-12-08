@@ -167,7 +167,7 @@ export default function AuthScreen() {
           </View>
         </View>
 
-        <OpticalHorizonMotif />
+        <OpticalHorizonMotif tone="onDark" />
 
         <View style={styles.welcomeCopy}>
           <Text style={styles.heroTitle}>
