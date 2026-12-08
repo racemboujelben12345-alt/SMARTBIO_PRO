@@ -208,7 +208,7 @@ def validate_frozen_benchmark_record(
         errors.append(f"Missing/empty freeze-record fields: {missing}")
     errors.extend(software_state_errors(record))
 
-    biomarker =str(record.get("biomarker", "")).strip().lower()
+    biomarker = str(record.get("biomarker", "")).strip().lower()
     unit = str(record.get("target_unit", "")).strip()
     expected_unit = EXPECTED_UNITS.get(biomarker)
     if expected_unit is None:
