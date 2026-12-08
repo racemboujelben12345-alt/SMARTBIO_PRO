@@ -23,7 +23,6 @@ import {
   LayoutDashboard,
   RefreshCw,
   ShieldCheck,
-  UserRound,
   Wifi,
   WifiOff,
 } from "lucide-react-native";
