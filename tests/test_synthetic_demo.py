@@ -2,6 +2,7 @@
 
 Everything here is generated in tmp_path. No real dataset is read.
 """
+import ast
 import importlib.util
 import json
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 
 from smartbio import synthetic_demo
 from smartbio.frozen_protocol import validate_frozen_benchmark_record
+from smartbio.optical_pipeline import OpticalPreprocessConfig
 from smartbio.synthetic_demo import (
     DATA_ORIGIN, DATASET_NAME, build_freeze_record, generate_synthetic_dataset,
 )
@@ -89,6 +91,37 @@ def test_freeze_record_is_labelled_and_binds_the_files(tmp_path, monkeypatch):
     assert audit["valid"], audit["errors"]
     assert record["software_tree_clean"] is True
     assert audit["data_origin"] == DATA_ORIGIN
+
+
+def test_freeze_record_describes_only_the_gate_that_runs():
+    """The record must name the optical ROI gate the features path applies, with
+    its actual default thresholds, and must not claim the image quality gate."""
+    description = synthetic_demo.preprocessing_description()
+    optical = OpticalPreprocessConfig()
+    assert "features --quality-gated" in description
+    assert "optical ROI gate only" in description
+    for field in ("low_code", "high_code", "min_valid_fraction", "clip_linear"):
+        assert f"{field}={getattr(optical, field)}" in description, field
+    assert "image quality gate (QualityGateConfig) not applied" in description
+    assert "QualityGateConfig defaults" not in description
+    assert "QualityGateConfig and" not in description
+
+
+def test_quality_gated_feature_path_does_not_use_the_image_gate():
+    """If the image quality gate is ever wired into the features path, the freeze
+    record description above becomes wrong: this test fails to force its update."""
+    package = ROOT / "src" / "smartbio"
+    for module in ("features.py", "optical_pipeline.py"):
+        tree = ast.parse((package / module).read_text(encoding="utf-8"))
+        imported = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                imported.add(node.module or "")
+                imported.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.Import):
+                imported.update(alias.name for alias in node.names)
+        assert not {"quality", "quality.gate", "smartbio.quality", "smartbio.quality.gate",
+                    "QualityGateConfig", "assess_image", "assess_paths"} & imported, module
 
 
 # --- full chain through the real CLI -------------------------------------------------
@@ -173,6 +206,11 @@ def test_quality_and_quantitative_gates_pass_unchanged(demo_run):
     assert audit["benchmark_status"] == "NOT_RUN"
     features = pd.read_csv(run_dir / "features.csv")
     assert (features["quality_status"] == "PASS").all()
+    # The record says "no channel gains": every feature row must be uncalibrated.
+    assert (features["calibration_status"] == "uncalibrated").all()
+    record = json.loads((run_dir / "freeze_record.json").read_text(encoding="utf-8"))
+    assert record["preprocessing_and_quality_gate_version"] == (
+        synthetic_demo.preprocessing_description())
 
 
 def test_second_run_is_byte_identical(demo_run, tmp_path):

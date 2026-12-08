@@ -25,7 +25,9 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
+from .features import FeatureConfig
 from .frozen_protocol import NOT_A_CHECKOUT_MARKER, UNCOMMITTED_MARKER
+from .optical_pipeline import OpticalPreprocessConfig
 
 DATA_ORIGIN = "SYNTHETIC"
 DATASET_NAME = "SYNTHETIC-DEMO-NOT-REAL-DATA"
@@ -155,6 +157,28 @@ def environment_record() -> dict[str, str]:
     return {"python": platform.python_version(), "platform": platform.platform(), **packages}
 
 
+def preprocessing_description() -> str:
+    """What ``features --quality-gated`` applies, read from the configs it uses.
+
+    That path (``extract_dataset(..., quality_gated=True)``) runs the optical ROI
+    gate of ``optical_pipeline.preprocess_roi`` with ``OpticalPreprocessConfig``
+    defaults and computes features with ``FeatureConfig`` defaults. It does not
+    run the image quality gate (``quality.QualityGateConfig``, used only by the
+    ``quality`` command), so the record must not claim it.
+    """
+    optical = OpticalPreprocessConfig()
+    feature = FeatureConfig()
+    return (
+        "features --quality-gated: optical ROI gate only (optical_pipeline.preprocess_roi, "
+        f"OpticalPreprocessConfig defaults: low_code={optical.low_code}, "
+        f"high_code={optical.high_code}, min_valid_fraction={optical.min_valid_fraction}, "
+        f"clip_linear={optical.clip_linear}); features with FeatureConfig defaults "
+        f"(include_std={feature.include_std}, include_ratios={feature.include_ratios}, "
+        f"include_relative_od={feature.include_relative_od}); no channel gains; "
+        "image quality gate (QualityGateConfig) not applied"
+    )
+
+
 def build_freeze_record(canonical, partitions: dict[str, Path], *, repo: Path,
                         bootstrap: int, permutations: int,
                         require_clean: bool = True) -> dict[str, object]:
@@ -188,7 +212,7 @@ def build_freeze_record(canonical, partitions: dict[str, Path], *, repo: Path,
         "frozen_test_partition_sha256": _sha256(partitions["test"]),
         "roi_contract": f"SYNTHETIC fixed ROI {ROI} on {IMAGE_SIZE}x{IMAGE_SIZE} images, roi_type={ROI_TYPE}",
         "ordered_feature_columns": list(FEATURES),
-        "preprocessing_and_quality_gate_version": "features --quality-gated; QualityGateConfig and OpticalPreprocessConfig defaults (unchanged)",
+        "preprocessing_and_quality_gate_version": preprocessing_description(),
         "model_and_hyperparameters": {"model": MODEL},
         "calibration_artifact_identity": "none (uncalibrated features)",
         "uncertainty_configuration": {"alpha": ALPHA},
