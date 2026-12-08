@@ -20,7 +20,7 @@ export default function TabLayout() {
         tabBarActiveTintColor: palette.teal,
         tabBarInactiveTintColor: palette.subtle,
         tabBarStyle: {
-          backgroundColor: palette.surface,
+          backgroundColor: "#0B1724",
           borderTopColor: palette.border,
           borderTopWidth: 1,
           height: Platform.OS === "ios" ? 84 : 70,
