@@ -1,45 +1,40 @@
 import { Platform } from "react-native";
 
 export const palette = {
-  // Clean blue-and-white research interface
-  background: "#F3F7FC",
-  surface: "#FFFFFF",
-  surfaceRaised: "#EAF1F9",
-  surfaceInput: "#F8FAFD",
+  // Deep navy research-workbench palette
+  background: "#08111C",
+  surface: "#111F2F",
+  surfaceRaised: "#172A3B",
+  surfaceInput: "#0B1724",
 
-  // Light blue borders and dividers
-  border: "#D8E3F0",
-  borderStrong: "#A9C6E8",
+  // Cool blue-gray dividers
+  border: "rgba(148,163,184,0.17)",
+  borderStrong: "rgba(87,213,208,0.32)",
 
-  // Readable navy typography
-  text: "#172B4D",
-  muted: "#526782",
-  subtle: "#71839B",
+  // High-contrast typography
+  text: "#EAF1F8",
+  muted: "#A9BBCC",
+  subtle: "#8196AA",
 
-  // Primary scientific blue
-  teal: "#175DA8",
-  tealLight: "#2475C5",
-  tealSoft: "#E5F0FC",
-  tealText: "#FFFFFF",
+  // Cyan primary accent
+  teal: "#57D5D0",
+  tealLight: "#77A9FF",
+  tealSoft: "rgba(87,213,208,0.13)",
+  tealText: "#08111C",
 
-  // Muted sage
-  sage: "#3C7A5B",
-  sageSoft: "#E7F5EC",
+  // Semantic status colors
+  sage: "#6EE7C1",
+  sageSoft: "rgba(16,185,129,0.13)",
+  terracotta: "#FF8D9C",
+  terracottaSoft: "rgba(244,63,94,0.13)",
+  terracottaText: "#FFB2BC",
+  amber: "#F7C873",
+  amberSoft: "rgba(245,158,11,0.13)",
 
-  // Restrained terracotta (human warmth & careful attention)
-  terracotta: "#B85D43",
-  terracottaSoft: "#F7ECE7",
-  terracottaText: "#93422B",
-
-  // Soft parchment ochre (pending / caution)
-  amber: "#9A6B2F",
-  amberSoft: "#FBF3E4",
-
-  // Semantic aliases preserving clean tokens
-  blue: "#175DA8",
-  blueSoft: "#E5F0FC",
-  danger: "#A94438",
-  dangerSoft: "#F9EAE8",
+  blue: "#77A9FF",
+  blueSoft: "rgba(119,169,255,0.13)",
+  danger: "#FF8D9C",
+  dangerSoft: "rgba(244,63,94,0.13)",
 };
 
 export const typography = {
