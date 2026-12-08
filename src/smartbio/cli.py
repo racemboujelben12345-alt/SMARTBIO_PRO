@@ -5,6 +5,7 @@ import pandas as pd
 import yaml
 
 from .schema import IDENTITY_COLUMNS, ColumnMapping, read_canonical_csv
+from .data_origin import summarize_data_origin
 from .schema_discovery import print_schema_report
 from .canonical import build_canonical
 from .audit import (
@@ -319,6 +320,8 @@ def main():
         quantitative = assess_quantitative_eligibility(df)
         benchmark_eligible = bool(integrity_passed and quantitative["valid"])
         report = {
+            # Label derived from the audited rows; it changes no check or gate.
+            **summarize_data_origin(df),
             "records": int(len(df)),
             "patients": int(df["patient_id"].nunique()),
             "biomarkers": sorted(df["biomarker"].dropna().unique().tolist()),

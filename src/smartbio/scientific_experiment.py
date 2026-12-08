@@ -28,6 +28,7 @@ from .covariate_baseline import (
     paired_patient_comparison,
     parse_covariate_baseline,
 )
+from .data_origin import summarize_data_origin_sources
 from .feature_contract import validate_feature_table
 from .frozen_protocol import PARTITIONS, validate_frozen_benchmark_record
 from .provenance_audit import audit_partition_image_content, audit_partitions
@@ -131,9 +132,14 @@ class ScientificExperimentReport:
     image_level_diagnostics: dict[str, float] | None = None
     # W3: covariate-only baseline on the same partitions; None when not declared.
     covariate_baseline: dict[str, object] | None = None
+    # Provenance label derived from the partitions' data_origin column
+    # (smartbio.data_origin); a label only, no metric depends on it.
+    data_origin: dict[str, object] | None = None
 
     def to_dict(self) -> dict[str, object]:
+        origin = self.data_origin or summarize_data_origin_sources({})
         return {
+            **origin,
             "manifest_hash": self.manifest_hash,
             "dataset": self.dataset,
             "dataset_version": self.dataset_version,
@@ -327,6 +333,7 @@ def run_scientific_experiment(
         )
 
     return ScientificExperimentReport(
+        data_origin=summarize_data_origin_sources(partitions),
         manifest_hash=evaluation.manifest_hash,
         dataset=config.dataset,
         dataset_version=config.dataset_version,

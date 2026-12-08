@@ -12,6 +12,7 @@ from typing import Mapping
 
 import pandas as pd
 
+from .data_origin import summarize_data_origin_sources
 from .validator import EXPECTED_UNITS
 
 
@@ -182,7 +183,7 @@ def validate_frozen_benchmark_record(
     if missing:
         errors.append(f"Missing/empty freeze-record fields: {missing}")
 
-    biomarker = str(record.get("biomarker", "")).strip().lower()
+    biomarker =str(record.get("biomarker", "")).strip().lower()
     unit = str(record.get("target_unit", "")).strip()
     expected_unit = EXPECTED_UNITS.get(biomarker)
     if expected_unit is None:
@@ -261,6 +262,7 @@ def validate_frozen_benchmark_record(
             errors.append(f"{name} partition target_unit does not match the freeze record.")
         frames[name] = frame
 
+    canonical = None
     if canonical_exists and len(frames) == len(PARTITIONS):
         try:
             canonical = pd.read_csv(
@@ -284,7 +286,14 @@ def validate_frozen_benchmark_record(
                             f"{sorted(map(str, overlap))[:10]}."
                         )
 
+    # Label derived from the audited files; it changes no check above. A file
+    # that was not read is passed as None, so the label cannot be one value.
+    sources = {"canonical": canonical}
+    sources.update({name: frames.get(name) for name in PARTITIONS})
+    origin = summarize_data_origin_sources(sources)
+
     return {
+        **origin,
         "valid": not errors,
         "status": "PASS" if not errors else "FAIL",
         "errors": errors,
