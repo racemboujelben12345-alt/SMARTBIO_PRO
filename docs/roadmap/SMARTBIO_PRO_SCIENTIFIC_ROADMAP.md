@@ -102,6 +102,8 @@ Les expériences sont préspécifiées et exécutées séparément pour Hb et bi
 | E5 | Prédiction seule vs incertitude/abstention | L'incertitude identifie-t-elle les cas moins fiables ? |
 | E6 | Appareils vus vs appareil tenu à l'écart | La méthode généralise-t-elle à un appareil inédit ? |
 
+Hypothèses, critères et décisions ouvertes : `docs/PREREGISTERED_ANALYSIS_PLAN_V1.md` (brouillon non gelé).
+
 ### Métriques candidates
 - Régression : MAE, RMSE, biais et intervalles de confiance.
 - Accord : Bland–Altman si les hypothèses et le plan d'échantillonnage le permettent.
@@ -156,5 +158,6 @@ La corrélation seule n'établit pas l'accord. Le test final ne sert ni à séle
 | 2026-12-08 | Démonstration rejouée sur `62f591b` (arbre propre, code final) : 174/174 artefacts identiques ; 173/174 identiques à l'exécution sur `60c9e6e` (seul `freeze_record.json` change : commit et empreinte) ; métriques inchangées | `docs/FINAL_REPORT.md` §3 |
 | 2026-12-08 | `reference_type = validated_reference` sur les lignes synthétiques : options A à D documentées | `docs/audits/2026-12-08-reference-type-synthetic-decision.md` |
 | 2026-12-08 | **Décision : option A (statu quo documenté).** `reference_type`, `ALLOWED_REFERENCE_TYPES` et le gate sont inchangés. Conséquence acceptée : le gate ne distingue pas synthétique et réel, et seul `data_origin` le fait. À revoir (option D) si synthétique et réel peuvent se mêler | même rapport, §6 |
+| 2026-12-08 | Plan d'analyse pré-enregistré v1 rédigé pour E1 à E6 : statut `BROUILLON — NON GELÉ`, décisions D1 à D8 à prendre, propositions N1 à N4 à valider, aucun protocole existant modifié, aucune analyse lancée | `docs/PREREGISTERED_ANALYSIS_PLAN_V1.md` |
 
 **Mise à jour du statut :** conserver les statuts prudents. Ne marquer une phase comme terminée qu'avec une preuve vérifiable liée à un commit, un test, un rapport ou une décision documentée.
