@@ -232,7 +232,7 @@ export function StatusPill({
   const map = {
     teal: { bg: palette.tealSoft, color: palette.teal },
     sage: { bg: palette.sageSoft, color: palette.sage },
-    blue: { bg: palette.sageSoft, color: palette.sage },
+    blue: { bg: palette.blueSoft, color: palette.blue },
     amber: { bg: palette.amberSoft, color: palette.amber },
     terracotta: { bg: palette.terracottaSoft, color: palette.terracottaText },
     danger: { bg: palette.terracottaSoft, color: palette.terracottaText },
