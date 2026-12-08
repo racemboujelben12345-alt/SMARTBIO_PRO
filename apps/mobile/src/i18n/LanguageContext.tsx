@@ -264,6 +264,7 @@ const translations: Record<AppLanguage, Record<string, string>> = {
     "Traceable data · quality-gated optical analysis · reproducible experiments": "Données traçables · analyse optique contrôlée par la qualité · expériences reproductibles",
     "Operational overview": "Vue opérationnelle",
     "A live summary of your local research workspace.": "Résumé actualisé de votre espace de recherche local.",
+    "Inspect the metadata of files reported by the local research API. Raw datasets and patient images are not sent to the app.": "Consultez les métadonnées des fichiers signalés par l’API de recherche locale. Les jeux de données bruts et les images des patients ne sont pas envoyés à l’application.",
     "Refresh workspace": "Actualiser l’espace",
     "Refresh": "Actualiser",
     "Report files": "Fichiers de rapport",
