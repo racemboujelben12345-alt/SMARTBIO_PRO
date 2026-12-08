@@ -282,4 +282,5 @@ Conséquences tant qu'une décision reste ouverte :
 
 | Date | Événement | Référence |
 |---|---|---|
-| 2026-12-08 | Brouillon v1 rédigé puis consolidé en un document unique ; statut `BROUILLON — NON GELÉ` ; D1 à D8 à décider ; N1 à N4 à valider ; aucune donnée réelle éligible ; aucune analyse de performance lancée | branche `docs/preregistered-analysis-plan` (non commité) |
+| 2026-12-08 | Brouillon v1 rédigé puis consolidé en un document unique ; statut `BROUILLON — NON GELÉ` ; D1 à D8 à décider ; N1 à N4 à valider ; aucune donnée réelle éligible ; aucune analyse de performance lancée | commit `e4b053c`, branche `docs/preregistered-analysis-plan` |
+| 2026-12-08 | Document intégré à `main` via la PR #90 ; contenu inchangé ; statut toujours `BROUILLON — NON GELÉ` ; ce merge n'est pas un gel au sens de N4 (§10) | merge commit `822c578` |
