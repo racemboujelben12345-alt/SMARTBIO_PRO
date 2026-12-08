@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import { Stack, useRouter, useSegments } from "expo-router";
+import { Stack, usePathname, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { SmartBioEmblem } from "../src/components/SmartBioMotif";
@@ -11,22 +11,21 @@ import { LanguageProvider, useLanguage } from "../src/i18n/LanguageContext";
 function AuthNavigatorGate() {
   const { initializing, session } = useAuth();
   const { t } = useLanguage();
-  const segments = useSegments();
+  const pathname = usePathname();
   const router = useRouter();
 
   useEffect(() => {
     if (initializing) return;
 
-    const firstSegment = segments[0];
-    const inAuthGroup = firstSegment === "auth";
-    const isAuthCallback = inAuthGroup && segments[1] === "callback";
+    const inAuthGroup = pathname.startsWith("/auth");
+    const isAuthCallback = pathname === "/auth/callback";
 
     if (!session && !inAuthGroup) {
       router.replace("/auth");
     } else if (session && inAuthGroup && !isAuthCallback) {
       router.replace("/(tabs)");
     }
-  }, [initializing, router, segments, session]);
+  }, [initializing, pathname, router, session]);
 
   if (initializing) {
     return (
