@@ -136,18 +136,49 @@ La démonstration exécute les vraies commandes CLI dans l'ordre :
 6. `freeze-audit` ;
 7. `scientific-experiment`.
 
-**La démonstration n'a pas été rejouée sur `main` (ni `6e624ba`, ni
-`1f95709`).** Depuis `62f591b`, les PR #92 et #93 modifient des sorties de
-la démonstration : la description du gate dans le freeze record synthétique
-(#92), et deux champs ajoutés à la comparaison appariée du rapport,
-`random_seed` et `confidence_interval_method` (#93). Les artefacts de `main`
-ne sont donc pas identiques octet pour octet à ceux décrits ci-dessous. Selon
-les deux PR, aucun calcul n'a changé, mais cela n'a pas été vérifié par une
-nouvelle exécution. La PR #95 ne modifie ni le pipeline ni les sorties de la
-démonstration.
+**Exécution sur `main` `c024431` (2026-12-09).** La démonstration a été
+rejouée sur `main` `c024431`, arbre propre, sous Windows avec Python 3.12.16
+et l'extra `dashboard` installé (`outputs/demo/repro_c024431`, non
+versionné). Les résultats portent sur des données **SYNTHETIC** uniquement
+et n'ont aucune portée clinique.
 
-Résultats vérifiés (exécution du 2026-12-08 sur `62f591b`, arbre propre,
-`outputs/demo/repro_62f591b`, non versionné) :
+| Contrôle | Résultat |
+|---|---|
+| Reproductibilité (`run_a` / `run_b`) | 174 artefacts sur 174 identiques octet pour octet ; les 5 logs aussi (information seulement) |
+| Contre-vérification | SHA-256 recalculés sur disque, conformes aux deux manifestes |
+| Audit du freeze record | valide |
+| `freeze_verified` (rapport et baseline) | `true` (chemin gelé) |
+| Contrôle du contenu des images | PASS |
+| `data_origin` dans `FINAL_DATA_AUDIT.json`, `freeze_audit.json`, `report.json` | `SYNTHETIC`, dérivé des lignes lues par chaque commande |
+| Commit enregistré dans le freeze record | `c024431a2cc7…`, `software_tree_clean: true` |
+| Patients de test | 13 |
+| Comparaison avec l'exécution sur `62f591b` | 172 artefacts sur 174 identiques octet pour octet |
+
+Les deux fichiers qui diffèrent de l'exécution sur `62f591b` ne changent
+que par des champs documentés :
+
+- `freeze_record.json` : le commit enregistré et l'empreinte d'exécution, et
+  la description du gate, qui ne cite plus que le gate optique ROI
+  réellement appliqué (PR #92) ;
+- `report.json` : deux champs ajoutés à la comparaison appariée,
+  `random_seed` (42) et `confidence_interval_method` (`percentile`)
+  (PR #93).
+
+Aucune autre valeur ne change : les images, les tables, les partitions, les
+audits et toutes les valeurs calculées du rapport sont identiques à celles
+de l'exécution sur `62f591b`. Les PR #92 et #93 ne changent donc aucun
+calcul, ce qui est maintenant vérifié par une exécution. Les PR #95 et #96
+ne touchent pas la chaîne de la démonstration. Les valeurs présentées
+ci-dessous restent valables pour `c024431`.
+
+Le même jour, sur `main` `c024431` et dans le même environnement local, la
+suite Python complète donne 780 tests collectés, 780 réussis, 0 échec,
+0 ignoré, 0 erreur (dont les 17 tests de `tests/test_synthetic_demo.py`).
+En CI, « SmartBio CI » réussit sur `c024431` avec 6/6 jobs, 770 réussis et
+1 ignoré par job, sans l'extra `dashboard`.
+
+Résultats vérifiés lors de l'exécution précédente (2026-12-08 sur
+`62f591b`, arbre propre, `outputs/demo/repro_62f591b`, non versionné) :
 
 | Contrôle | Résultat |
 |---|---|
