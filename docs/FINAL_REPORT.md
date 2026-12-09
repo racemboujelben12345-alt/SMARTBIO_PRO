@@ -1,4 +1,4 @@
-# SMARTBIO PRO — Rapport final (2026-12-07, révisé le 2026-12-08)
+# SMARTBIO PRO — Rapport final (2026-12-07, révisé le 2026-12-09)
 
 > **Statut : prototype expérimental de recherche.** Le pipeline est validé
 > **logiciellement**, sur données **synthétiques**. Aucune donnée réelle
@@ -12,9 +12,8 @@
 > (`docs/PREREGISTERED_ANALYSIS_PLAN_V1.md`) qui restent ouvertes. Ce plan
 > est au statut `BROUILLON — NON GELÉ`.
 
-Base Git : `main` à `6e624ba` (2026-12-08), plus le Research Dashboard
-intégré sur la branche `feat/presentable-version-dashboard` (section 6.1),
-non fusionnée à la date de cette révision.
+Base Git : `main` à `1f95709` (merge de la PR #95, 2026-12-08), qui intègre
+le Research Dashboard (section 6.1).
 
 PR fusionnées dans `main` depuis la version précédente de ce rapport :
 
@@ -26,7 +25,8 @@ PR fusionnées dans `main` depuis la version précédente de ce rapport :
 | #91 | `f6a4bde` | commande CLI `content-split` |
 | #92 | `ae143ac` | le freeze record synthétique décrit seulement le gate ROI optique réellement appliqué |
 | #93 | `f1bf179` | la comparaison appariée à la baseline enregistre sa graine et sa méthode d'intervalle |
-| #94 | `6e624ba` | journal du plan d'analyse corrigé (intégration par la PR #90) |
+| #94 | `6e624ba` | journal du plan d'analyse corrigé : il enregistre l'intégration du plan dans `main` par la PR #90 (`822c578`) |
+| #95 | `1f95709` | Research Dashboard local en lecture seule et mise à jour de la documentation (commit source `4879cb9`) |
 
 Commits de la PR #89, aujourd'hui dans `main` :
 
@@ -66,11 +66,11 @@ qui ne contient pas le code de la démonstration (section 3.1).
 | Freeze lié au code | freeze refusé si des fichiers sont modifiés ou non suivis ; le freeze-audit rejette un record qui se déclare non propre (2026-12-08) | `synthetic_demo.py`, `frozen_protocol.py` |
 | Partition par contenu | commande `content-split` : partition patient- et contenu-disjointe (PR #91) | `splits.py`, `cli.py` |
 | Application (depuis `main`) | app Expo / React Native (web PWA, Android, iOS), API Node, schéma Supabase avec RLS ; voir section 6 | `apps/mobile`, `apps/api`, `supabase/` |
-| Research Dashboard (branche `feat/presentable-version-dashboard`) | visionneuse locale en lecture seule des artefacts déjà produits, avec le `data_origin` de chacun ; voir section 6.1 | `dashboard/`, `smartbio/dashboard_data.py` |
+| Research Dashboard (PR #95) | visionneuse locale en lecture seule des artefacts déjà produits, avec le `data_origin` de chacun ; voir section 6.1 | `dashboard/`, `smartbio/dashboard_data.py` |
 
-Il y a 19 commandes CLI (comptées dans `cli.py`). Avec le dashboard, il y a 61
-fichiers Python dans `src/` et 66 fichiers de tests Python (60 et 64 sur
-`main` `6e624ba`).
+Il y a 19 commandes CLI (comptées dans `cli.py`). Sur `main` `1f95709`, il y a
+61 fichiers Python dans `src/` et 66 fichiers de tests Python (60 et 64 sur
+`6e624ba`, avant le dashboard).
 
 ### 1.1 Intégré, partiel ou seulement implémenté
 
@@ -89,20 +89,23 @@ est exécutable de bout en bout aujourd'hui (plan d'analyse, §4 et §5).
 
 ## 2. Tests logiciels réussis
 
-- Suite Python complète, vérifiée le 2026-12-08 sous Windows avec
-  Python 3.12.16 (`python -m pytest`) :
-  - **757 tests réussis, 0 échec** sur le code de `main` (`f1bf179`, dont
-    `src/` et `tests/` sont identiques à ceux de `6e624ba`) ;
-  - **780 tests réussis, 0 échec** sur la branche du dashboard, avec l'extra
-    `dashboard` installé. Les 23 nouveaux tests couvrent le dashboard :
+- Deux environnements distincts, à ne pas confondre :
+  - **Local** (Windows, Python 3.12.16, `python -m pytest`, extra `dashboard`
+    installé) : **780 tests réussis, 0 échec, 0 ignoré, 0 erreur**. Suite
+    complète exécutée sur le commit `4879cb9`, dont l'arbre est identique à
+    celui de `main` `1f95709` ; elle n'a pas été relancée lors de la révision
+    du 2026-12-09. Les 23 tests ajoutés par la PR #95 couvrent le dashboard :
     13 pour ses fonctions d'aide, 10 qui exécutent les pages Streamlit.
-  - Sans l'extra `dashboard` (cas de la CI, qui installe `.[dev]`), les tests
-    des pages Streamlit sont ignorés ; ceux des fonctions d'aide s'exécutent.
-  - Historique : 701 tests sur `af8dcd1`, 749 sur `04c4871`.
-- CI GitHub : « SmartBio CI » réussie sur `main` `6e624ba` (Python 3.10 à
-  3.14 sous Ubuntu, 3.14 sous Windows). « SMARTBIO Mobile CI » réussie sur
-  `8d47550` ; `apps/`, `package.json` et `package-lock.json` n'ont pas changé
-  depuis.
+  - **CI** (« SmartBio CI », qui installe seulement `.[dev]`, sans l'extra
+    `dashboard`) : **770 réussis, 1 ignoré** dans chacun des 6 jobs. Le
+    module des tests des pages Streamlit est ignoré en bloc ; les tests des
+    fonctions d'aide s'exécutent.
+  - Historique : 701 tests sur `af8dcd1`, 749 sur `04c4871`, 757 sur le code
+    de `main` `f1bf179` / `6e624ba` (2026-12-08, avant le dashboard).
+- CI GitHub : « SmartBio CI » réussie sur `main` `1f95709`, 6/6 jobs (Python
+  3.10 à 3.14 sous Ubuntu, 3.14 sous Windows). « SMARTBIO Mobile CI »
+  réussie sur `8d47550` ; `apps/`, `package.json` et `package-lock.json`
+  n'ont pas changé depuis.
 - Les correctifs W3 ont été vérifiés par 17 mutations, toutes détectées. Les
   correctifs du 2026-12-08 l'ont été par 3 mutations :
   - vérification limitée aux fichiers suivis : 4 tests échouent ;
@@ -133,14 +136,15 @@ La démonstration exécute les vraies commandes CLI dans l'ordre :
 6. `freeze-audit` ;
 7. `scientific-experiment`.
 
-**La démonstration n'a pas été rejouée sur `main` `6e624ba`.** Depuis
-`62f591b`, les PR #92 et #93 modifient des sorties de la démonstration : la
-description du gate dans le freeze record synthétique (#92), et deux champs
-ajoutés à la comparaison appariée du rapport, `random_seed` et
-`confidence_interval_method` (#93). Les artefacts de `main` ne sont donc pas
-identiques octet pour octet à ceux décrits ci-dessous. Selon les deux PR,
-aucun calcul n'a changé, mais cela n'a pas été vérifié par une nouvelle
-exécution.
+**La démonstration n'a pas été rejouée sur `main` (ni `6e624ba`, ni
+`1f95709`).** Depuis `62f591b`, les PR #92 et #93 modifient des sorties de
+la démonstration : la description du gate dans le freeze record synthétique
+(#92), et deux champs ajoutés à la comparaison appariée du rapport,
+`random_seed` et `confidence_interval_method` (#93). Les artefacts de `main`
+ne sont donc pas identiques octet pour octet à ceux décrits ci-dessous. Selon
+les deux PR, aucun calcul n'a changé, mais cela n'a pas été vérifié par une
+nouvelle exécution. La PR #95 ne modifie ni le pipeline ni les sorties de la
+démonstration.
 
 Résultats vérifiés (exécution du 2026-12-08 sur `62f591b`, arbre propre,
 `outputs/demo/repro_62f591b`, non versionné) :
@@ -312,10 +316,10 @@ réel (projet Supabase, OAuth, builds EAS) n'a pas été vérifié ici.
 
 Le dashboard Streamlit de la PR #81 avait été fermé sans merge, remplacé par
 l'application de la PR #83. Comme celle-ci n'affiche aucun résultat du
-pipeline, le dashboard est récupéré sur la branche
-`feat/presentable-version-dashboard`, **non fusionnée à la date de cette
-révision**, comme visionneuse locale complémentaire. Il ne remplace pas
-l'application.
+pipeline, le dashboard a été récupéré sur la branche
+`feat/presentable-version-dashboard`, puis fusionné dans `main` par la PR #95
+(`1f95709`, 2026-12-08), comme visionneuse locale complémentaire. Il ne
+remplace pas l'application.
 
 - **Ce qu'il fait** : il lit en local, sans rien écrire dans le dépôt, les CSV
   de `data/canonical/` et les CSV et JSON de `outputs/` et `reports/`. Il
@@ -347,6 +351,7 @@ l'application.
   polices Google ; tests réels à la place de tests qui ne touchaient pas le
   dashboard.
 - **Limites** : la CI n'installe pas l'extra `dashboard`, donc les tests des
-  pages Streamlit n'y tournent pas ; ils ont été exécutés localement
-  (Streamlit 1.68, Plotly 7.2). Le rectangle ROI est affiché tel que déclaré,
-  sans validation. Lancement : `dashboard/README.md`.
+  pages Streamlit n'y tournent pas (1 module ignoré, 770 tests réussis) ;
+  ils ont été exécutés localement (Streamlit 1.68, Plotly 7.2). Le
+  rectangle ROI est affiché tel que déclaré, sans validation. Lancement :
+  `dashboard/README.md`.
