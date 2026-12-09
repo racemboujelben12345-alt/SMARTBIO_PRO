@@ -8,18 +8,22 @@ Targets:
 
 SmartBio is a research prototype for estimation/screening, not a clinical diagnostic device.
 
-## Status (2026-12-08, `main` at `6e624ba`)
+## Status (2026-12-09, `main` at `1f95709`)
 
 The pipeline is validated as software, on **synthetic data only**. No real dataset available to the project passes the strict quantitative contract, so no real training or performance exists. Real-data validation is blocked by two separate things: no admissible data, and open scientific decisions (D1–D8, N1–N4) in the pre-registered analysis plan, which is still `BROUILLON — NON GELÉ` (`docs/PREREGISTERED_ANALYSIS_PLAN_V1.md`). See `docs/FINAL_REPORT.md` and the reproducible demo `python scripts/synthetic_e2e_demo.py --output outputs/demo/run1` (`docs/SYNTHETIC_E2E_DEMO.md`).
 
 | Status | What |
 |---|---|
 | Integrated in the frozen experiment, exercised end to end on synthetic data | ingestion, strict contracts, quality gate and features, patient- and content-disjoint splits, freeze and freeze audit, models, patient-level metrics and intervals, split-conformal calibration, covariate-only / intercept-only baseline, `data_origin` labels |
-| Partial | SEWA and Fingertip adapters (fixtures only, no local data), ROI (no inter-annotator agreement), mobile app and API (no pipeline results displayed), local Research Dashboard (read-only viewer, on branch `feat/presentable-version-dashboard`) |
+| Partial | SEWA and Fingertip adapters (fixtures only, no local data), ROI (no inter-annotator agreement), mobile app and API (no pipeline results displayed), local Research Dashboard (read-only viewer, merged in PR #95) |
 | Implemented and unit-tested, **not** called by the pipeline | affine calibration, calibration transfer, external validation, device-held-out robustness, nested model selection, subgroup / temporal / perturbation / repeatability analyses, agreement and method-comparison diagnostics, uncertainty-calibration diagnostics |
 | Not started | adaptive calibration |
 
-Tests: 757 Python tests pass on `main` (780 with the dashboard branch and its optional extra); CI passes on `main` `6e624ba`. 19 CLI commands. Details and evidence: `docs/FINAL_REPORT.md` §1–§2.
+Tests for the code of `main` `1f95709`, in two distinct environments:
+- Local (Windows, Python 3.12, with the optional `dashboard` extra installed): 780 passed, 0 failed, 0 skipped, 0 errors. Run on commit `4879cb9`, whose tree is identical to `main` `1f95709`; not re-run on `main` itself.
+- CI ("SmartBio CI", 6/6 jobs, `.[dev]` only, without the `dashboard` extra): 770 passed, 1 skipped (the Streamlit page test module, skipped as a whole).
+
+19 CLI commands. Details and evidence: `docs/FINAL_REPORT.md` §1–§2.
 
 ## Architecture
 
