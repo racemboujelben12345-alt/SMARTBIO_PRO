@@ -21,7 +21,7 @@ The endpoint is disabled unless `SMARTBIO_QUALITY_INPUT_DIR` is explicitly confi
 In `apps/api/.env`, set:
 
 ```env
-SMARTBIO_QUALITY_INPUT_DIR=../../outputs/local/quality-input
+SMARTBIO_QUALITY_INPUT_DIR=../../outputs/quality-input
 SMARTBIO_PYTHON_EXECUTABLE=python
 SMARTBIO_PYTHON_TIMEOUT_MS=180000
 SMARTBIO_ARTIFACTS_DIR=../../outputs/local
@@ -37,6 +37,7 @@ Input guardrails:
 - maximum file size: 25 MB per image;
 - maximum total image bytes: 256 MB;
 - symbolic links inside the configured folder are refused;
+- input and output folders must not overlap;
 - default process timeout: 3 minutes; allowed range: 1–15 minutes.
 
 Each run receives a fresh UUID output directory under `SMARTBIO_ARTIFACTS_DIR/quality-runs/`. Existing output is never overwritten. Failed or timed-out runs remove only their own generated temporary output directory.
