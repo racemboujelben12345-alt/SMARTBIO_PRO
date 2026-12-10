@@ -86,6 +86,7 @@ select throws_ok(
     )
   $$,
   '42501',
+  'new row violates row-level security policy for table "research_sessions"',
   'user A cannot insert a session owned by user B'
 );
 
@@ -106,6 +107,7 @@ select throws_ok(
     where id = '50000000-0000-4000-8000-000000000005'
   $$,
   '42501',
+  'new row violates row-level security policy for table "research_sessions"',
   'user A cannot transfer ownership of a session to user B'
 );
 
