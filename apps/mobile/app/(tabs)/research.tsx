@@ -168,6 +168,7 @@ export default function ResearchScreen() {
     }
 
     setRunningQuality(true);
+    setQualityRun(null);
     setQualityRunError(null);
     try {
       const result = await runLocalQualityAudit(accessToken);
