@@ -7,7 +7,7 @@
 
 ## 1. Scope and safety boundary
 
-This branch is an assessment-only spike. It does **not** change mobile/API package manifests, the lockfile, app source, native project files, or CI workflows. PR #101 and its dependency-audit remediation remain separate. No merge to `main` is authorized.
+This branch is an assessment-only spike. The mobile/API package manifests, the repository's npm lockfile, app source, and native project files remain unchanged. The spike workflow itself has been extended with disposable CI-only package-manager experiments. SDK 55 manifests and lockfiles are generated only under the GitHub runner's temporary directory and are not committed to the repository. PR #101 and its dependency-audit remediation remain separate. No merge to `main` is authorized.
 
 The immediate objective is to determine whether a coordinated, incremental Expo SDK upgrade is a safer long-term path than forcing incompatible transitive overrides for `postcss`, `image-size`, `tar`, and the Expo Router dependency chain.
 
@@ -66,43 +66,68 @@ Before editing dependencies on this spike branch:
 4. Capture baseline outputs: `npm ci`, `npm audit --json`, workspace typecheck/tests, Expo Doctor, and web export.
 5. Preserve the existing SDK 54 lockfile on the parent branch; do not use `npm audit fix` or `--force`.
 
-A previous GitHub code search did not return `@react-navigation` matches, but that search used the repository default branch and is **not** sufficient to certify the current feature branch has no such imports. A branch-local source scan is still required.
+The branch-local workflow scan searched the mobile source for direct `@react-navigation/*` imports and `expo-av` references and reported no direct matches. This is a targeted text scan, not proof against dynamically constructed imports or every possible navigation integration.
 
 ## 5. Controlled SDK 54 → 55 experiment
 
-Only after the inventory is complete, perform the following as a single isolated dependency migration:
+The first controlled upgrade was executed only in a disposable GitHub Actions workspace:
 
-1. Update the Expo package to the SDK 55 release line.
-2. Run the Expo-documented SDK-aware dependency alignment (for example, `npx expo install --fix`) to resolve compatible Expo packages, React Native, React, Router, and native modules.
-3. Regenerate `package-lock.json` with the repository's supported npm version. Never hand-edit lockfile package entries.
-4. Run `npx expo-doctor` and resolve compatibility warnings relevant to SDK 55.
-5. Run clean `npm ci`, workspace typecheck, mobile tests, API tests/build, Expo web export, and the full CI matrix.
-6. Re-run `npm audit --json` and compare advisory IDs, package paths, severities, and fixed versions with the pre-upgrade report.
-7. Review the complete manifest and lockfile diff for unrelated churn.
+1. The runner copied the branch contents into its temporary directory.
+2. Expo was updated to the SDK 55 release line and the SDK-aware Expo installer aligned Expo packages, React Native, React, Router, and native modules.
+3. The original workspace tree was rebuilt from the generated SDK 55 manifests.
+4. npm 11.21.3 with prefer-dedupe was assessed. Its installation completed, but Expo Doctor still detected repeated physical copies of native modules.
+5. A separate temporary pnpm 12.27.0 workspace was created with nodeLinker set to hoisted. The project already allows the esbuild build script; the temporary pnpm workspace was configured to allow only that existing build script.
+6. Expo Doctor, workspace typecheck, API build, API/mobile tests, and Expo web export were run against that pnpm workspace.
+7. SDK 54 and SDK 55 npm audit snapshots and the generated temporary manifests/lockfiles were retained as short-lived workflow evidence.
 
-If native Android/iOS directories are committed, review the official Native Project Upgrade Helper diffs and apply only the relevant SDK 54 → 55 changes. If the app uses Continuous Native Generation, follow Expo's CNG guidance rather than deleting or rewriting native folders without first confirming their role.
+No generated SDK 55 manifest or lockfile was copied back into the repository. The pnpm lockfile is evidence from the temporary workspace, not yet a repository lockfile.
 
 ## 6. Acceptance criteria
 
-The SDK 55 experiment is acceptable only if all are true:
+The SDK 55 candidate is acceptable for a package-manager migration proposal only if all are true:
 
 - The app remains on a coherent SDK 55 / React Native 0.83 / React 19.2 dependency set.
-- `npm ci` succeeds from the committed lockfile.
-- Expo Doctor reports no unresolved SDK compatibility issue.
-- Mobile typecheck and tests pass.
-- Web export succeeds.
-- Android build/configuration checks available in CI pass; unavailable platform checks are explicitly recorded as not run.
+- A generated pnpm lockfile can be installed from a clean workspace using pnpm install --frozen-lockfile.
+- Expo Doctor reports no unresolved SDK compatibility issue on the chosen package-manager layout.
+- Mobile and API typechecks pass.
+- API build and API/mobile tests pass.
+- Expo web export succeeds.
+- Android/iOS native builds and device checks are completed before release; until then they remain explicitly unvalidated.
 - API/Python/security workflows remain green.
-- The audit report shows the actual remaining findings; no advisory is marked remediated without evidence.
-- No unrelated app behavior or API contract changes are included.
+- The audit report shows actual remaining findings; no advisory is marked remediated without evidence.
+- The final dependency/lockfile diff is reviewed and no unrelated app behavior or API contract changes are included.
 
-If any criterion fails, revert the experiment commit(s) on this branch and retain SDK 54. Do not merge this spike into PR #101 or `main`.
+If any criterion fails, retain SDK 54. Do not merge this spike into PR #101 or main.
 
-## 7. Current status
+## 7. Current status — evidence from 10 December 2026
 
-**Assessment branch created; dependency migration not yet applied.**
+**The disposable SDK 55 experiment has passed the app checks with pnpm 12.27.0 and nodeLinker hoisted. This is a positive compatibility result, not yet authorization to migrate the repository.**
 
-No npm install, lockfile regeneration, package override, source migration, native project edit, or build has been performed in this spike. A GitHub file-edit operation cannot run `npm ci`, Expo Doctor, Metro bundling, or platform builds; those checks must execute in a real repository runtime before a dependency upgrade can be claimed as validated.
+Run #8: https://github.com/racemboujelben12345-alt/SMARTBIO_PRO/actions/runs/48502045656
+
+Observed results:
+
+| Check | npm 11.21.3 layout | pnpm 12.27.0, hoisted |
+|---|---:|---:|
+| Install in disposable workspace | Passed | Passed |
+| Native module tree | Multiple copies of expo-constants@55.0.17 | One version of expo-constants and one version of expo-font |
+| Expo Doctor | 19/20; duplicate native module check failed | **20/20 passed** |
+| Workspace typecheck | Not used as acceptance path | Passed |
+| API build | Not used as acceptance path | Passed |
+| API tests | Not used as acceptance path | 7/7 passed |
+| Mobile tests | Not used as acceptance path | 7/7 passed |
+| Expo web export | Not used as acceptance path | Passed |
+| Python CI matrix | — | 6/6 jobs passed |
+
+The npm Doctor failure was isolated to its dependency layout: it placed multiple physical copies of expo-constants@55.0.17 under the mobile app, Expo, and Expo Asset. pnpm hoisted produced a single resolved version for both expo-constants and expo-font, and Expo Doctor reported no issues. The experiment did not force dependency versions or use legacy-peer-deps.
+
+The SDK 55 npm audit snapshot reports 26 findings (20 Moderate, 6 High, 0 Critical), compared with 29 in the SDK 54 baseline snapshot (23 Moderate, 6 High, 0 Critical). This is a three-finding numerical decrease in the experimental snapshot only; it is not proof that all vulnerabilities are fixed or non-exploitable.
+
+The run did not perform Android/iOS native builds, physical-device validation, or production release checks. The generated pnpm lockfile is still temporary. A clean frozen-lockfile reinstall is the next reproducibility gate before any repository package-manager migration is proposed.
+
+Evidence artifact (expires 24 December 2026): https://github.com/racemboujelben12345-alt/SMARTBIO_PRO/actions/runs/48502045656/artifacts/16380931335
+
+The assessment has not changed apps/mobile/package.json, apps/api/package.json, the committed npm lockfile, or application source. The SDK 54 baseline remains intact.
 
 ## 8. Official references
 
