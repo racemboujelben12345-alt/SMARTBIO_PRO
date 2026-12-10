@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   pnpm-audit:
-    if: \${{ hashFiles('pnpm-lock.yaml') != '' }}
+    if: ${{ hashFiles('pnpm-lock.yaml') != '' }}
     name: pnpm dependency vulnerability report
     runs-on: ubuntu-latest
     steps:
