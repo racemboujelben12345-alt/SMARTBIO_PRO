@@ -129,6 +129,8 @@ jobs:
           packages:
             - 'apps/*'
           nodeLinker: hoisted
+          allowBuilds:
+            esbuild: true
           YAML
 
       - name: Install SDK 55 comparison workspace with pnpm
