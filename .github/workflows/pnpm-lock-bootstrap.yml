@@ -55,7 +55,7 @@ jobs:
           NODE
       - name: Commit generated pnpm lockfile and remove bootstrap workflow
         env:
-          BRANCH_NAME: \${{ github.ref_name }}
+          BRANCH_NAME: ${{ github.ref_name }}
         run: |
           test -s pnpm-lock.yaml
           git config user.name "github-actions[bot]"
