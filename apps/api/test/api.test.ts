@@ -125,14 +125,20 @@ test("protected routes reject JWTs with a wrong or missing issuer", async () => 
   });
 });
 
-test("SECURITY GAP: issuer validation is skipped when SUPABASE_URL is unset", async () => {
+test("protected routes fail closed when SUPABASE_URL is missing", async () => {
   await withTestServer({ supabaseUrl: undefined }, async (baseUrl) => {
-    const foreignIssuer = await signTestJwt({}, "10m", "authenticated", "https://attacker.example/auth/v1");
+    const healthRes = await fetch(`${baseUrl}/health`);
+    assert.equal(healthRes.status, 200);
+    const health = (await healthRes.json()) as Record<string, unknown>;
+    assert.equal(health.authConfigured, false);
+
+    const token = await signTestJwt({}, "10m", "authenticated", "https://attacker.example/auth/v1");
     const res = await fetch(`${baseUrl}/api/v1/me`, {
-      headers: { Authorization: `Bearer ${foreignIssuer}` },
+      headers: { Authorization: `Bearer ${token}` },
     });
-    // This documents current behavior; it should become 401 after issuer configuration is made mandatory.
-    assert.equal(res.status, 200);
+    assert.equal(res.status, 503);
+    const body = (await res.json()) as Record<string, unknown>;
+    assert.equal(body.code, "AUTH_NOT_CONFIGURED");
   });
 });
 
