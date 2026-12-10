@@ -4,50 +4,71 @@ on:
   push:
     branches:
       - "security/dependency-audit-20261210"
+      - "security/pnpm-migration-sdk54-20261210"
   pull_request:
     paths:
-      - "package-lock.json"
+      - "package.json"
+      - "apps/mobile/package.json"
+      - "apps/api/package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/dependency-audit.yml"
 
 permissions:
   contents: read
 
 jobs:
-  npm-audit:
-    name: npm dependency vulnerability report
+  pnpm-audit:
+    if: \${{ hashFiles('pnpm-lock.yaml') != '' }}
+    name: pnpm dependency vulnerability report
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.27.0
+          run_install: false
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
-          cache: npm
-      - name: Install locked dependencies
-        run: npm ci
-      - name: Run full lockfile audit and summarize findings
+          node-version: "22.14.0"
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install frozen dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run full lockfile audit and summarize advisories
         shell: bash
         run: |
           set +e
-          npm audit --json > npm-audit.json
+          pnpm audit --json > pnpm-audit.json
           audit_exit=$?
           set -e
           AUDIT_EXIT="$audit_exit" node <<'NODE'
           const fs = require("node:fs");
-          const report = JSON.parse(fs.readFileSync("npm-audit.json", "utf8"));
+          const report = JSON.parse(fs.readFileSync("pnpm-audit.json", "utf8"));
           const counts = report.metadata?.vulnerabilities ?? {};
-          console.log("Vulnerability totals:", JSON.stringify(counts));
-          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+          const advisories = Object.values(report.advisories ?? {});
+          console.log("pnpm audit vulnerability totals:", JSON.stringify(counts));
+          console.log("Advisory records:", advisories.length);
+          for (const item of advisories) {
             console.log(JSON.stringify({
-              package: name,
+              id: item.id,
+              package: item.module_name,
               severity: item.severity,
-              direct: item.isDirect,
-              range: item.range,
-              installedNodes: item.nodes,
-              via: item.via,
-              fixAvailable: item.fixAvailable
+              title: item.title,
+              url: item.url,
+              vulnerable_versions: item.vulnerable_versions
             }));
           }
-          console.log("npm audit exit code:", process.env.AUDIT_EXIT);
+          console.log("pnpm audit exit code (1 indicates reported advisories):", process.env.AUDIT_EXIT);
           NODE
+      - name: Preserve complete pnpm audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pnpm-dependency-audit
+          path: pnpm-audit.json
+          if-no-files-found: warn
+          retention-days: 14
