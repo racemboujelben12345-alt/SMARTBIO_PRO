@@ -118,12 +118,6 @@ def audit_experimental_intake(
         acq = acquisition_gate(row_dict, quantitative=True)
         if not acq["valid"]:
             errors.extend(f"{prefix}: {err}" for err in acq["errors"])
-        if (
-            not _missing(row["white_balance_mode"])
-            and str(row["white_balance_mode"]).strip().lower() == "automatic"
-        ):
-            errors.append(f"{prefix}: automatic white balance is not allowed")
-
         # ROI provenance is quantitative metadata, not an optional annotation.
         # Validate target-specific ROI type and explicit geometry against the
         # declared image dimensions; never infer or repair missing coordinates.

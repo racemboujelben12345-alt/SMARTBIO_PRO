@@ -1,6 +1,8 @@
 """Conservative optical preprocessing for smartphone acquisitions."""
 import numpy as np
 
+from .white_balance import is_locked_white_balance
+
 
 def validate_pair_metadata(flash_meta, ambient_meta, required=("device_model", "exposure_us", "iso")):
     # Accept legacy `exposure` as an input alias, but normalize to exposure_us.
@@ -15,8 +17,11 @@ def validate_pair_metadata(flash_meta, ambient_meta, required=("device_model", "
     for key in required:
         if str(fm[key]) != str(am[key]):
             raise ValueError(f"Flash/no-flash mismatch for '{key}'; subtraction is not physically comparable.")
-    if str(fm.get("white_balance_mode", "")).lower() in {"auto", "awb"}:
-        raise ValueError("Auto white balance is not physically stable for quantitative subtraction.")
+    for label, item in (("flash", fm), ("ambient", am)):
+        if not is_locked_white_balance(item.get("white_balance_mode")):
+            raise ValueError(
+                f"{label} capture requires explicitly locked/manual/fixed white balance."
+            )
     # White balance and geometry can materially change RGB response; if supplied, require equality.
     for key in ("white_balance", "white_balance_mode", "focus_distance", "distance_mm", "roi_geometry", "incidence_angle_deg"):
         if key in fm or key in am:

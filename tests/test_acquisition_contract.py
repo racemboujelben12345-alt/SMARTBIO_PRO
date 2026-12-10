@@ -114,3 +114,48 @@ def test_extremely_large_numeric_value_fails_closed():
 
     with pytest.raises(ValueError, match="exposure_us"):
         contract_from_row(row)
+
+
+@pytest.mark.parametrize(
+    "mode",
+    ["auto", "awb", "automatic", "OFF", "device_default", "", None, "unknown"],
+)
+def test_quantitative_gate_rejects_unlocked_white_balance(mode):
+    row = valid_row()
+    row["white_balance_mode"] = mode
+
+    result = acquisition_gate(row, quantitative=True)
+
+    assert not result["valid"]
+    if mode not in ("", None):
+        assert any(
+            "locked/manual/fixed" in error.lower()
+            for error in result["errors"]
+        )
+
+
+@pytest.mark.parametrize(
+    "mode",
+    ["auto", "awb", "automatic", "OFF", "device_default", "", None, "unknown"],
+)
+def test_non_quantitative_gate_allows_unlocked_white_balance_with_warning(mode):
+    row = valid_row()
+    row["white_balance_mode"] = mode
+
+    result = acquisition_gate(row, quantitative=False)
+
+    assert result["valid"], result["errors"]
+    assert any("white balance" in warning.lower() for warning in result["warnings"])
+    assert any("quantitative color comparison" in warning.lower()
+               for warning in result["warnings"])
+
+
+@pytest.mark.parametrize("mode", ["locked", "manual", "fixed"])
+def test_non_quantitative_gate_has_no_white_balance_warning_for_explicit_mode(mode):
+    row = valid_row()
+    row["white_balance_mode"] = mode
+
+    result = acquisition_gate(row, quantitative=False)
+
+    assert result["valid"], result["errors"]
+    assert not any("white balance" in warning.lower() for warning in result["warnings"])

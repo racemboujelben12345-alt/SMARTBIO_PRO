@@ -219,3 +219,92 @@ def test_cli_content_split_refuses_unreadable_images_without_outputs(
     expected_outputs.append(Path(f"{output_prefix}_manifest.json"))
 
     assert all(not path.exists() for path in expected_outputs)
+
+
+def test_cli_ingest_sewa_accepts_explicit_target_kind(tmp_path, monkeypatch, capsys):
+    source = tmp_path / "sewa.csv"
+    pd.DataFrame([{
+        "participant_uuid": "participant-01",
+        "cbc_hgb_gdl": 10.2,
+        "haemoglobin_gdl": 11.4,
+        "image_conjunctiva": "participant-01/conj.jpg",
+    }]).to_csv(source, index=False)
+    output = tmp_path / "venous_canonical.csv"
+
+    _run_cli(
+        monkeypatch,
+        [
+            "ingest-sewa",
+            "--metadata", str(source),
+            "--output", str(output),
+            "--target-kind", "venous",
+        ],
+    )
+
+    result = pd.read_csv(output)
+    import json
+    report = json.loads(capsys.readouterr().out)
+
+    assert result["target_value"].tolist() == [11.4]
+    assert result["reference_method"].tolist() == ["venous_blood_draw"]
+    assert report["target_kind"] == "venous"
+    assert report["quantitative_ready"] is False
+    assert report["status"] == "DEVELOPMENT_ONLY"
+
+
+def test_cli_ingest_yakimov_reports_development_only_status(
+    tmp_path, monkeypatch, capsys
+):
+    import json
+
+    images_dir = tmp_path / "yakimov_images"
+    images_dir.mkdir()
+
+    Image.new("RGB", (80, 60), color=(120, 130, 140)).save(
+        images_dir / "0001.jpg",
+        format="PNG",
+    )
+
+    metadata = tmp_path / "yakimov_metadata.csv"
+    pd.DataFrame([{
+        "PATIENT_ID": "0001",
+        "HB_LEVEL_GperL": 125.0,
+        "NAIL_BOUNDING_BOXES": json.dumps([
+            [5, 5, 20, 20],
+            [5, 25, 20, 40],
+            [5, 45, 20, 60],
+        ]),
+        "SKIN_BOUNDING_BOXES": json.dumps([
+            [25, 5, 45, 20],
+            [25, 25, 45, 40],
+            [25, 45, 45, 60],
+        ]),
+    }]).to_csv(metadata, index=False)
+
+    output_dir = tmp_path / "yakimov_output"
+
+    _run_cli(
+        monkeypatch,
+        [
+            "ingest-yakimov",
+            "--metadata", str(metadata),
+            "--images", str(images_dir),
+            "--output-dir", str(output_dir),
+        ],
+    )
+
+    report = json.loads(capsys.readouterr().out)
+    canonical = pd.read_csv(
+        output_dir / "canonical.csv",
+        dtype={"patient_id": "string"},
+    )
+    rois = pd.read_csv(output_dir / "roi_annotations.csv")
+
+    assert canonical["patient_id"].tolist() == ["0001"]
+    assert canonical["target_value"].tolist() == [12.5]
+    assert len(rois) == 6
+    assert report["records"] == 1
+    assert report["patients"] == 1
+    assert report["roi_annotations"] == 6
+    assert report["quantitative_ready"] is False
+    assert report["status"] == "DEVELOPMENT_ONLY"

@@ -12,13 +12,14 @@ from typing import Mapping
 import numpy as np
 import pandas as pd
 
+from .white_balance import is_locked_white_balance
+
 REQUIRED_QUANTITATIVE_FIELDS = {
     "device_model", "exposure_us", "iso", "white_balance_mode",
     "working_distance_mm", "incidence_angle_deg", "illumination",
 }
 
 ALLOWED_ILLUMINATION = {"flash", "ambient", "controlled_led", "reference"}
-LOCKED_WB_VALUES = {"locked", "manual", "fixed"}
 
 
 @dataclass(frozen=True)
@@ -59,8 +60,10 @@ class AcquisitionContract:
         if not 0 <= angle <= 90:
             raise ValueError("incidence_angle_deg must be in [0, 90].")
 
-        if str(self.white_balance_mode).strip().lower() in {"auto", "awb"}:
-            raise ValueError("Auto white balance is not allowed for quantitative capture.")
+        if not is_locked_white_balance(self.white_balance_mode):
+            raise ValueError(
+                "Quantitative white balance must be explicitly locked/manual/fixed."
+            )
 
         if str(self.illumination).strip().lower() not in ALLOWED_ILLUMINATION:
             raise ValueError(
@@ -168,9 +171,19 @@ def acquisition_gate(row: Mapping, *, quantitative: bool = True):
         )
 
     raw_wb = row.get("white_balance_mode")
-    wb = "" if _missing(raw_wb) else str(raw_wb).strip().lower()
-    if wb in {"auto", "awb"} and not any("white balance" in e.lower() for e in errors):
-        errors.append("Auto white balance must be disabled/locked.")
+    if not is_locked_white_balance(raw_wb):
+        message = (
+            "White balance must be explicitly locked/manual/fixed "
+            "for quantitative acquisition."
+        )
+        if quantitative:
+            if not any("white balance" in error.lower() for error in errors):
+                errors.append(message)
+        else:
+            warnings.append(
+                "White balance is not explicitly locked/manual/fixed; "
+                "quantitative color comparison is not established."
+            )
 
     return {"valid": not errors, "errors": errors, "warnings": warnings}
 

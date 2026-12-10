@@ -21,6 +21,24 @@ def test_preflight_reports_metadata_without_inference():
     assert report.passed is False
 
 
+def test_preflight_counts_cbc_and_venous_independently_when_both_exist():
+    frame = pd.DataFrame([{
+        "participant_uuid": "p-both",
+        "cbc_hgb_gdl": 9.4,
+        "haemoglobin_gdl": 10.1,
+        "survey_haemoglobin": 11.0,
+        "image_conjunctiva": "p-both/conj.jpg",
+    }])
+
+    report = preflight_sewa(frame)
+
+    assert report.target_cbc_available == 1
+    assert report.target_venous_available == 1
+    assert report.target_survey_available == 1
+    assert report.target_survey_only == 0
+    assert report.passed is False
+
+
 def test_empty_export_fails_closed():
     report = preflight_sewa(pd.DataFrame())
     assert report.passed is False
@@ -50,7 +68,9 @@ def test_preflight_supports_published_flattened_schema_and_stays_fail_closed():
 
     assert report.rows == 3
     assert report.patients == 3
-    assert report.target_cbc_available == 2
+    assert report.target_cbc_available == 1
+    assert report.target_venous_available == 1
+    assert report.target_survey_available == 1
     assert report.target_survey_only == 1
     assert report.camera_metadata_available["conjunctiva"] == 1
     assert report.passed is False
@@ -66,6 +86,8 @@ def test_boolean_hb_target_is_not_counted_as_usable(value):
     report = preflight_sewa(frame)
 
     assert report.target_cbc_available == 0
+    assert report.target_venous_available == 0
+    assert report.target_survey_available == 0
     assert any("No usable Hb target" in e for e in report.errors)
 
 
