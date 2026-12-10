@@ -1,0 +1,55 @@
+name: SmartBio Security Integration
+
+on:
+  push:
+    branches:
+      - "security/**"
+    paths:
+      - "apps/api/**"
+      - "supabase/**"
+      - ".github/workflows/security-integration.yml"
+  pull_request:
+    paths:
+      - "apps/api/**"
+      - "supabase/**"
+      - ".github/workflows/security-integration.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  api-jwt-tests:
+    name: API JWT and authorization tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install API workspace dependencies
+        run: npm ci --workspace @smartbio/api --include-workspace-root=false
+      - name: Run API tests
+        run: npm test --workspace @smartbio/api
+
+  supabase-rls-tests:
+    name: Supabase RLS isolation tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Initialize disposable local Supabase configuration
+        run: supabase init --force
+      - name: Start disposable local Supabase stack
+        run: supabase start
+      - name: Run database migration and RLS tests
+        run: supabase test db
+      - name: Stop disposable local Supabase stack
+        if: always()
+        run: supabase stop --no-backup

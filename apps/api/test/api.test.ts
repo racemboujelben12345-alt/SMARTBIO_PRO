@@ -47,17 +47,19 @@ async function signTestJwt(
   claims: Record<string, unknown> = {},
   expiresIn = "10m",
   audience = "authenticated",
+  issuer: string | null = `${TEST_SUPABASE_URL}/auth/v1`,
 ) {
   const key = new TextEncoder().encode(TEST_JWT_SECRET);
-  return new SignJWT({
+  const jwt = new SignJWT({
     email: "researcher@smartbio.org",
     role: "authenticated",
     app_metadata: { provider: "email" },
     ...claims,
   })
     .setProtectedHeader({ alg: "HS256" })
-    .setSubject("user-123")
-    .setIssuer(`${TEST_SUPABASE_URL}/auth/v1`)
+    .setSubject("user-123");
+  if (issuer) jwt.setIssuer(issuer);
+  return jwt
     .setAudience(audience)
     .setIssuedAt()
     .setExpirationTime(expiresIn)
@@ -102,6 +104,51 @@ test("protected routes reject missing or invalid Bearer tokens", async () => {
       headers: { Authorization: `Bearer ${wrongAudToken}` },
     });
     assert.equal(wrongAudRes.status, 401);
+  });
+});
+
+
+
+test("protected routes reject JWTs with a wrong or missing issuer", async () => {
+  await withTestServer({}, async (baseUrl) => {
+    const wrongIssuer = await signTestJwt({}, "10m", "authenticated", "https://attacker.example/auth/v1");
+    const wrongIssuerRes = await fetch(`${baseUrl}/api/v1/me`, {
+      headers: { Authorization: `Bearer ${wrongIssuer}` },
+    });
+    assert.equal(wrongIssuerRes.status, 401);
+
+    const missingIssuer = await signTestJwt({}, "10m", "authenticated", null);
+    const missingIssuerRes = await fetch(`${baseUrl}/api/v1/me`, {
+      headers: { Authorization: `Bearer ${missingIssuer}` },
+    });
+    assert.equal(missingIssuerRes.status, 401);
+  });
+});
+
+test("protected routes fail closed when SUPABASE_URL is missing", async () => {
+  await withTestServer({ supabaseUrl: undefined }, async (baseUrl) => {
+    const healthRes = await fetch(`${baseUrl}/health`);
+    assert.equal(healthRes.status, 200);
+    const health = (await healthRes.json()) as Record<string, unknown>;
+    assert.equal(health.authConfigured, false);
+
+    const token = await signTestJwt({}, "10m", "authenticated", "https://attacker.example/auth/v1");
+    const res = await fetch(`${baseUrl}/api/v1/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(res.status, 503);
+    const body = (await res.json()) as Record<string, unknown>;
+    assert.equal(body.code, "AUTH_NOT_CONFIGURED");
+  });
+});
+
+test("protected routes reject expired JWTs", async () => {
+  await withTestServer({}, async (baseUrl) => {
+    const expiredToken = await signTestJwt({}, "-1s");
+    const res = await fetch(`${baseUrl}/api/v1/me`, {
+      headers: { Authorization: `Bearer ${expiredToken}` },
+    });
+    assert.equal(res.status, 401);
   });
 });
 
