@@ -101,31 +101,36 @@ If any criterion fails, retain SDK 54. Do not merge this spike into PR #101 or m
 
 ## 7. Current status — evidence from 10 December 2026
 
-**The disposable SDK 55 experiment has passed the app checks with pnpm 12.27.0 and nodeLinker hoisted. This is a positive compatibility result, not yet authorization to migrate the repository.**
+**The disposable SDK 55 experiment has now passed the full pnpm 12.27.0 / hoisted compatibility path, including a clean frozen-lockfile reinstall followed by the app checks. This is a positive, reproducible software-compatibility result in CI, not authorization to migrate the repository.**
 
-Run #8: https://github.com/racemboujelben12345-alt/SMARTBIO_PRO/actions/runs/48502045656
+Initial successful comparison — run #8: https://github.com/racemboujelben12345-alt/SMARTBIO_PRO/actions/runs/48502045656  
+Frozen-lockfile reproducibility confirmation — run #10: https://github.com/racemboujelben12345-alt/SMARTBIO_PRO/actions/runs/48502850031  
+Companion Python CI — run #10: https://github.com/racemboujelben12345-alt/SMARTBIO_PRO/actions/runs/48502849965
 
 Observed results:
 
 | Check | npm 11.21.3 layout | pnpm 12.27.0, hoisted |
 |---|---:|---:|
 | Install in disposable workspace | Passed | Passed |
-| Native module tree | Multiple copies of expo-constants@55.0.17 | One version of expo-constants and one version of expo-font |
-| Expo Doctor | 19/20; duplicate native module check failed | **20/20 passed** |
+| Native module tree | Multiple copies of expo-constants@55.0.17 | One version of expo-constants and one version of expo-font, including after frozen reinstall |
+| Expo Doctor | 19/20; duplicate native module check failed | **20/20 passed**, again after frozen reinstall |
 | Workspace typecheck | Not used as acceptance path | Passed |
 | API build | Not used as acceptance path | Passed |
 | API tests | Not used as acceptance path | 7/7 passed |
 | Mobile tests | Not used as acceptance path | 7/7 passed |
-| Expo web export | Not used as acceptance path | Passed |
+| Expo web export | Not used as acceptance path | Passed, again after frozen reinstall |
 | Python CI matrix | — | 6/6 jobs passed |
 
-The npm Doctor failure was isolated to its dependency layout: it placed multiple physical copies of expo-constants@55.0.17 under the mobile app, Expo, and Expo Asset. pnpm hoisted produced a single resolved version for both expo-constants and expo-font, and Expo Doctor reported no issues. The experiment did not force dependency versions or use legacy-peer-deps.
+The npm Doctor failure was isolated to its dependency layout: it placed multiple physical copies of expo-constants@55.0.17 under the mobile app, Expo, and Expo Asset. pnpm hoisted produced a single resolved version for both expo-constants and expo-font, and Expo Doctor reported no issues. Run #10 repeated the pnpm path, removed `node_modules` from the temporary workspace, and ran `pnpm install --frozen-lockfile`; pnpm reported that the lockfile was up to date and skipped resolution, then confirmed one version of each native module. Expo Doctor remained 20/20 and the application checks passed after that reinstall. The experiment did not force dependency versions or use legacy-peer-deps.
 
 The SDK 55 npm audit snapshot reports 26 findings (20 Moderate, 6 High, 0 Critical), compared with 29 in the SDK 54 baseline snapshot (23 Moderate, 6 High, 0 Critical). This is a three-finding numerical decrease in the experimental snapshot only; it is not proof that all vulnerabilities are fixed or non-exploitable.
 
-The run did not perform Android/iOS native builds, physical-device validation, or production release checks. The generated pnpm lockfile is still temporary. A clean frozen-lockfile reinstall is the next reproducibility gate before any repository package-manager migration is proposed.
+Run #10's clean frozen reinstall restored 762 packages with no lockfile resolution step (`Lockfile is up to date, resolution step is skipped`); the post-reinstall tree still reported one version of `expo-constants` and one version of `expo-font`. Expo Doctor passed 20/20. The post-reinstall workspace typecheck, API build, API tests (7/7), mobile tests (7/7), and Expo web export all passed. The companion Python CI matrix passed 6/6 jobs.
 
-Evidence artifact (expires 24 December 2026): https://github.com/racemboujelben12345-alt/SMARTBIO_PRO/actions/runs/48502045656/artifacts/16380931335
+The runs did not perform Android/iOS native builds, physical-device validation, or production release checks. The generated pnpm lockfile is still temporary. The frozen-lockfile reproducibility gate is now **passed**, but a separate review and explicit approval are still required before proposing any repository package-manager migration.
+
+Run #8 evidence artifact (expires 24 December 2026): https://github.com/racemboujelben12345-alt/SMARTBIO_PRO/actions/runs/48502045656/artifacts/16380931335  
+Run #10 evidence artifact (expires 24 December 2026): https://github.com/racemboujelben12345-alt/SMARTBIO_PRO/actions/runs/48502850031/artifacts/16380997507
 
 The assessment has not changed apps/mobile/package.json, apps/api/package.json, the committed npm lockfile, or application source. The SDK 54 baseline remains intact.
 
