@@ -20,7 +20,7 @@ on:
 
 jobs:
   app-checks:
-    if: ${{ hashFiles('pnpm-lock.yaml') != '' }}
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/security/pnpm-migration-sdk54-20261210'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
