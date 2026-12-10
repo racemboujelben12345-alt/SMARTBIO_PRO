@@ -20,7 +20,7 @@ on:
 
 jobs:
   app-checks:
-    if: \${{ hashFiles('pnpm-lock.yaml') != '' }}
+    if: ${{ hashFiles('pnpm-lock.yaml') != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -75,6 +75,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pnpm-audit-report
-          path: \${{ runner.temp }}/pnpm-audit.json
+          path: ${{ runner.temp }}/pnpm-audit.json
           if-no-files-found: warn
           retention-days: 14
