@@ -8,7 +8,7 @@ create extension if not exists pgtap with schema extensions;
 
 begin;
 
-select plan(17);
+select plan(16);
 
 select ok(
   (select relrowsecurity from pg_class where oid = 'public.user_profiles'::regclass),
