@@ -16,6 +16,6 @@
     "test": "pnpm --filter @smartbio/api run test && pnpm --filter @smartbio/mobile run test"
   },
   "engines": {
-    "node": ">=20.19.0"
+    "node": "^20.19.4 || ^22.13.0 || ^24.3.0 || ^25.0.0"
   }
 }
