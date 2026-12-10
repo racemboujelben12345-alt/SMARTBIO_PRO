@@ -211,3 +211,16 @@ test("authenticated requests return verified user info, safe artifact metadata, 
     await rm(artifactDir, { recursive: true, force: true });
   }
 });
+
+test("authenticated quality-run endpoint stays disabled unless a local input folder is configured", async () => {
+  await withTestServer({}, async (baseUrl) => {
+    const token = await signTestJwt();
+    const response = await fetch(`${baseUrl}/api/v1/research/quality/run`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(response.status, 503);
+    const body = (await response.json()) as { code: string };
+    assert.equal(body.code, "QUALITY_RUNNER_NOT_CONFIGURED");
+  });
+});
