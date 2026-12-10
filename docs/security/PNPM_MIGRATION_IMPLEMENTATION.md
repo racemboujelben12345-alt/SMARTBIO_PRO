@@ -58,7 +58,7 @@ The corresponding commands used direct pnpm workspace execution, including `pnpm
 
 The pnpm audit JSON was captured and parsed successfully. It contained **37 advisory records**: 11 Moderate, 26 High, 0 Critical. The pnpm audit command returned exit code 1 because advisories were present. This is an auditable finding state, not an installation or parsing failure and **not a clean security audit**.
 
-Do not directly compare this count to the npm audit summary from the prior baseline as if they were the same unique-vulnerability measure. npm and pnpm report different response structures and advisory records; a single package may have multiple distinct advisory identifiers. The full pnpm report is retained in the lockfile bootstrap artifact.
+Do not directly compare this count to the npm audit summary from the prior baseline as if they were the same unique-vulnerability measure. npm and pnpm report different response structures and advisory records; a single package may have multiple distinct advisory identifiers. The bootstrap artifact (ID `16385177922`) contains the generated `pnpm-lock.yaml`; it does **not** contain the audit JSON. The full audit report was preserved by the PR Dependency Audit run as artifact `16383544528`, and the Mobile CI run also preserved a copy as artifact `16384183983`.
 
 The CI dependency-audit workflow now uses pnpm audit JSON and records the command's exit code and advisory information. It does not discard the advisories or relabel the audit as clean.
 
