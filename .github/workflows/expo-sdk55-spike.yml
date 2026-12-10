@@ -85,12 +85,25 @@ jobs:
           rm -rf node_modules apps/*/node_modules
           pnpm install --frozen-lockfile
           pnpm --filter @smartbio/mobile ls expo-constants expo-font --depth Infinity > "$RUNNER_TEMP/sdk54-pnpm-evidence/native-tree-sdk54.txt"
+          set +e
+          pnpm audit --json > "$RUNNER_TEMP/sdk54-pnpm-evidence/pnpm-audit-sdk54.json"
+          audit_exit=$?
+          set -e
+          echo "pnpm audit exit code (nonzero is expected when advisories are present): $audit_exit"
+          node - "$RUNNER_TEMP/sdk54-pnpm-evidence/pnpm-audit-sdk54.json" <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          console.log('pnpm audit JSON parsed successfully; report keys:', Object.keys(report).join(', '));
+          console.log('pnpm audit summary:', JSON.stringify(report.metadata?.vulnerabilities ?? report.summary ?? {}));
+          NODE
           cd apps/mobile
           npx expo-doctor
           cd ../..
-          pnpm run typecheck
+          pnpm --filter @smartbio/api run typecheck
+          pnpm --filter @smartbio/mobile run typecheck
           pnpm --filter @smartbio/api run build
-          pnpm run test
+          pnpm --filter @smartbio/api run test
+          pnpm --filter @smartbio/mobile run test
           pnpm --filter @smartbio/mobile run build:web
 
       - name: Create disposable upgrade workspace
@@ -198,9 +211,11 @@ jobs:
         if: steps.pnpm-doctor.outcome == 'success'
         working-directory: ${{ runner.temp }}/sdk55-pnpm-worktree
         run: |
-          pnpm run typecheck
+          pnpm --filter @smartbio/api run typecheck
+          pnpm --filter @smartbio/mobile run typecheck
           pnpm --filter @smartbio/api run build
-          pnpm run test
+          pnpm --filter @smartbio/api run test
+          pnpm --filter @smartbio/mobile run test
           pnpm --filter @smartbio/mobile run build:web
 
       - name: Capture SDK 55 audit and dependency diff
