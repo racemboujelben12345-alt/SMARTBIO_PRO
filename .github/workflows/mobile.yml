@@ -6,49 +6,75 @@ on:
       - "apps/mobile/**"
       - "apps/api/**"
       - "package.json"
-      - "package-lock.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/mobile.yml"
   pull_request:
     paths:
       - "apps/mobile/**"
       - "apps/api/**"
       - "package.json"
-      - "package-lock.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/mobile.yml"
 
 jobs:
   app-checks:
+    if: \${{ hashFiles('pnpm-lock.yaml') != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.27.0
+          run_install: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - name: Install workspace dependencies
-        run: npm install
+          node-version: "22.14.0"
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install frozen workspace dependencies
+        run: pnpm install --frozen-lockfile
       - name: Report dependency audit findings
+        shell: bash
         run: |
-          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
-          node - <<'NODE'
-          const report = require(process.env.RUNNER_TEMP + "/npm-audit.json");
-          console.log("Vulnerability summary:", JSON.stringify(report.metadata?.vulnerabilities || {}));
-          for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+          set +e
+          pnpm audit --json > "$RUNNER_TEMP/pnpm-audit.json"
+          audit_exit=$?
+          set -e
+          AUDIT_EXIT="$audit_exit" node - "$RUNNER_TEMP/pnpm-audit.json" <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          const counts = report.metadata?.vulnerabilities ?? {};
+          const advisories = Object.values(report.advisories ?? {});
+          console.log("pnpm audit vulnerability totals:", JSON.stringify(counts));
+          console.log("Advisory records:", advisories.length);
+          for (const item of advisories) {
             console.log(JSON.stringify({
-              package: name,
+              id: item.id,
+              package: item.module_name,
               severity: item.severity,
-              direct: item.isDirect,
-              range: item.range,
-              fixAvailable: item.fixAvailable,
-              via: item.via.map((v) => typeof v === "string" ? v : v.title)
+              title: item.title,
+              url: item.url,
+              vulnerable_versions: item.vulnerable_versions
             }));
           }
+          console.log("pnpm audit exit code (1 indicates reported advisories):", process.env.AUDIT_EXIT);
           NODE
       - name: Type-check mobile and API
-        run: npm run typecheck
+        run: pnpm run typecheck
       - name: Build API
-        run: npm run build --workspace=@smartbio/api
+        run: pnpm run build:api
       - name: Run workspace tests
-        run: npm test
+        run: pnpm run test
       - name: Export responsive web build
-        working-directory: apps/mobile
-        run: npx expo export --platform web --output-dir ../../web-build
+        run: pnpm run build:web
+      - name: Preserve pnpm audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pnpm-audit-report
+          path: \${{ runner.temp }}/pnpm-audit.json
+          if-no-files-found: warn
+          retention-days: 14
