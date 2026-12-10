@@ -47,7 +47,7 @@ async function signTestJwt(
   claims: Record<string, unknown> = {},
   expiresIn = "10m",
   audience = "authenticated",
-  issuer: string | undefined = `${TEST_SUPABASE_URL}/auth/v1`,
+  issuer: string | null = `${TEST_SUPABASE_URL}/auth/v1`,
 ) {
   const key = new TextEncoder().encode(TEST_JWT_SECRET);
   const jwt = new SignJWT({
@@ -117,7 +117,7 @@ test("protected routes reject JWTs with a wrong or missing issuer", async () => 
     });
     assert.equal(wrongIssuerRes.status, 401);
 
-    const missingIssuer = await signTestJwt({}, "10m", "authenticated", undefined);
+    const missingIssuer = await signTestJwt({}, "10m", "authenticated", null);
     const missingIssuerRes = await fetch(`${baseUrl}/api/v1/me`, {
       headers: { Authorization: `Bearer ${missingIssuer}` },
     });
