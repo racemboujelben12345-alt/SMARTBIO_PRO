@@ -1,0 +1,118 @@
+name: Expo SDK 55 Compatibility Spike
+
+on:
+  push:
+    branches:
+      - security/expo-sdk55-compatibility-spike-20261210
+    paths:
+      - ".github/workflows/expo-sdk55-spike.yml"
+      - "apps/mobile/**"
+      - "apps/api/**"
+      - "package.json"
+      - "package-lock.json"
+      - "docs/security/EXPO_SDK_UPGRADE_COMPATIBILITY_SPIKE.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: expo-sdk55-spike-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compatibility:
+    name: Baseline and disposable SDK 55 upgrade
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout assessment branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.14.0"
+          cache: npm
+
+      - name: Record baseline and inspect migration-sensitive settings
+        run: |
+          node --version
+          npm --version
+          node -e "const p=require('./apps/mobile/package.json'); console.log('Baseline Expo:',p.dependencies.expo,'Router:',p.dependencies['expo-router'],'React Native:',p.dependencies['react-native'],'React:',p.dependencies.react)"
+          node -e "const c=require('./apps/mobile/app.json'); console.log('newArchEnabled:',c.expo.newArchEnabled)"
+          echo "---- Potential legacy navigation / removed API references ----"
+          if grep -R -n -E "from ['\"]@react-navigation/|require\(['\"]@react-navigation/|expo-av" apps/mobile --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx'; then
+            true
+          else
+            echo "No direct references found by this scan."
+          fi
+
+      - name: Install and test SDK 54 baseline
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build --workspace=@smartbio/api
+          npm test
+          npm run build:web
+
+      - name: Capture SDK 54 dependency audit
+        run: |
+          npm audit --json > "$RUNNER_TEMP/sdk54-audit.json" || true
+          node - "$RUNNER_TEMP/sdk54-audit.json" <<'NODE'
+          const fs = require('fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          console.log('SDK 54 audit:', JSON.stringify(report.metadata?.vulnerabilities || {}));
+          NODE
+
+      - name: Create disposable upgrade workspace
+        run: |
+          mkdir -p "$RUNNER_TEMP/sdk55-worktree"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/sdk55-worktree"
+
+      - name: Upgrade Expo SDK in disposable workspace
+        working-directory: ${{ runner.temp }}/sdk55-worktree
+        run: |
+          npm install --workspace @smartbio/mobile expo@~55.0.0
+          cd apps/mobile
+          npx expo install --fix
+
+      - name: Validate SDK 55 dependency alignment
+        working-directory: ${{ runner.temp }}/sdk55-worktree/apps/mobile
+        run: |
+          npx expo-doctor
+          node -e "const p=require('./package.json'); console.log('SDK 55 Expo:',p.dependencies.expo,'Router:',p.dependencies['expo-router'],'React Native:',p.dependencies['react-native'],'React:',p.dependencies.react)"
+
+      - name: Run application checks on SDK 55
+        working-directory: ${{ runner.temp }}/sdk55-worktree
+        run: |
+          npm run typecheck
+          npm run build --workspace=@smartbio/api
+          npm test
+          npm run build:web
+
+      - name: Capture SDK 55 audit and dependency diff
+        if: always()
+        working-directory: ${{ runner.temp }}/sdk55-worktree
+        run: |
+          npm audit --json > "$RUNNER_TEMP/sdk55-audit.json" || true
+          node - "$RUNNER_TEMP/sdk55-audit.json" <<'NODE'
+          const fs = require('fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          console.log('SDK 55 audit:', JSON.stringify(report.metadata?.vulnerabilities || {}));
+          NODE
+          mkdir -p "$RUNNER_TEMP/sdk55-evidence"
+          cp apps/mobile/package.json "$RUNNER_TEMP/sdk55-evidence/mobile-package.json" || true
+          cp package-lock.json "$RUNNER_TEMP/sdk55-evidence/package-lock.json" || true
+          cp "$RUNNER_TEMP/sdk54-audit.json" "$RUNNER_TEMP/sdk55-evidence/sdk54-audit.json" || true
+          cp "$RUNNER_TEMP/sdk55-audit.json" "$RUNNER_TEMP/sdk55-evidence/sdk55-audit.json" || true
+          git diff --no-index "$GITHUB_WORKSPACE/apps/mobile/package.json" apps/mobile/package.json > "$RUNNER_TEMP/sdk55-evidence/mobile-package.diff" || true
+          git diff --no-index "$GITHUB_WORKSPACE/package-lock.json" package-lock.json > "$RUNNER_TEMP/sdk55-evidence/package-lock.diff" || true
+
+      - name: Upload compatibility evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: expo-sdk55-compatibility-evidence
+          path: ${{ runner.temp }}/sdk55-evidence/
+          if-no-files-found: warn
+          retention-days: 14
