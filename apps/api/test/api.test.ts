@@ -198,6 +198,8 @@ test("authenticated requests return verified user info, safe artifact metadata, 
         capabilities: Array<{ id: string; status: string }>;
       };
       assert.equal(pipeline.clinicalValidation, "not_validated");
+      const imageQuality = pipeline.capabilities.find((c) => c.id === "image_quality_audit");
+      assert.equal(imageQuality?.status, "pending");
       const inference = pipeline.capabilities.find((c) => c.id === "mobile_image_inference");
       assert.equal(inference?.status, "unavailable");
 
@@ -217,7 +219,8 @@ test("authenticated quality-run endpoint stays disabled unless a local input fol
     const token = await signTestJwt();
     const response = await fetch(`${baseUrl}/api/v1/research/quality/run`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ imagesDir: "../../data/raw", outputDir: "/tmp/client-output" }),
     });
     assert.equal(response.status, 503);
     const body = (await response.json()) as { code: string };
