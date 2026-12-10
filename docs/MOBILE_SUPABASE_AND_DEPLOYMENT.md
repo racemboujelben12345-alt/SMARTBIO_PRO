@@ -92,11 +92,12 @@ Once SMARTBIO PRO is open in **Microsoft Edge** or **Google Chrome** (either fro
 
 ## 6. Production Web Build & Hosting
 
-Build and serve the production PWA bundle:
+Install and build the production PWA bundle from the repository root:
 ```bash
-npm run build:api
-npm run build:web
-npm run serve:web
+pnpm install --frozen-lockfile
+pnpm run build:api
+pnpm run build:web
+pnpm run serve:web
 ```
 - Static files are generated in `web-build/` (including `manifest.json`, `sw.js`, `favicon.png`, and `icons/`).
 - Because client-side routes such as `/auth` and `/auth/callback` are handled by Expo Router, `scripts/serve-web.mjs` automatically serves `index.html` for SPA routes. On external static hosts, configure a rewrite rule for unknown paths to `/index.html`.
@@ -105,19 +106,19 @@ npm run serve:web
 
 ## 7. Android & iOS Builds with EAS (`apps/mobile/eas.json`)
 
-Install and sign in to EAS CLI if building native binaries:
+Install and sign in to EAS CLI if building native binaries. EAS CLI is a separate global command-line tool; the project workspace remains managed by the pinned pnpm lockfile:
 ```bash
-npm install -g eas-cli
+npm install --global eas-cli
 eas login
 ```
 Run from the repository root (`SMARTBIO_PRO-mobile`):
 - **Android internal test APK (sideloadable on Android devices):**
   ```bash
-  npm run build:android:preview
+  pnpm run build:android:preview
   ```
 - **Android Play Store App Bundle (AAB):**
   ```bash
-  npm run build:android:prod
+  pnpm run build:android:prod
   ```
 - Or run directly from `apps/mobile` for iOS/development builds:
   ```bash
