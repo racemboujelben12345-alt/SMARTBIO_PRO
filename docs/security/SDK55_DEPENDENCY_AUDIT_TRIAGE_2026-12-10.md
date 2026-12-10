@@ -10,7 +10,7 @@ Resolved dependency path:
 
 The lockfile audit reports both the older advisory and the high-severity quadratic-time denial-of-service advisory for this package. The GitHub-reviewed advisory marks versions through 0.5.0 as affected and 0.5.1 as patched.
 
-A narrowly scoped pnpm override is applied only to the `query-string@7.1.3` consumer:
+A narrowly scoped pnpm override is declared in `pnpm-workspace.yaml` only for the `query-string@7.1.3` consumer:
 
 `query-string@7.1.3>decode-uri-component = 0.5.1`
 
