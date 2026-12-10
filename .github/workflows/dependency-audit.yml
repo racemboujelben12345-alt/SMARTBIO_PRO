@@ -33,7 +33,7 @@ jobs:
           npm audit --json > npm-audit.json
           audit_exit=$?
           set -e
-          node <<'NODE'
+          AUDIT_EXIT="$audit_exit" node <<'NODE'
           const fs = require("node:fs");
           const report = JSON.parse(fs.readFileSync("npm-audit.json", "utf8"));
           const counts = report.metadata?.vulnerabilities ?? {};
@@ -49,5 +49,5 @@ jobs:
               fixAvailable: item.fixAvailable
             }));
           }
-          console.log("npm audit exit code:", ${audit_exit});
+          console.log("npm audit exit code:", process.env.AUDIT_EXIT);
           NODE
