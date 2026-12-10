@@ -165,8 +165,6 @@ async function countImagesWithoutFollowingLinks(inputRoot: string): Promise<numb
 
     const entries = await readdir(directory, { withFileTypes: true });
     for (const entry of entries) {
-      if (entry.name.startsWith(".")) continue;
-
       const candidate = path.join(directory, entry.name);
       const info = await lstat(candidate);
       if (info.isSymbolicLink()) {
