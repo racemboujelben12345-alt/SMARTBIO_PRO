@@ -29,7 +29,7 @@ function extractBearerToken(headerValue: string | undefined): string | null {
 }
 
 export function isAuthConfigured(options: AuthMiddlewareOptions): boolean {
-  return Boolean(options.supabaseJwksUrl || options.supabaseJwtSecret);
+  return Boolean(options.supabaseUrl && (options.supabaseJwksUrl || options.supabaseJwtSecret));
 }
 
 export function createAuthMiddleware(options: AuthMiddlewareOptions) {
@@ -48,7 +48,7 @@ export function createAuthMiddleware(options: AuthMiddlewareOptions) {
     res: Response,
     next: NextFunction,
   ): Promise<void> {
-    if (!jwks && !secretKey) {
+    if (!options.supabaseUrl || (!jwks && !secretKey)) {
       res.status(503).json({
         error: "API authentication verification is not configured on the server.",
         code: "AUTH_NOT_CONFIGURED",
