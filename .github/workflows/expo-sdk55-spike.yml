@@ -64,6 +64,35 @@ jobs:
           console.log('SDK 54 audit:', JSON.stringify(report.metadata?.vulnerabilities || {}));
           NODE
 
+      - name: Validate unchanged SDK 54 baseline with pnpm hoisted
+        id: sdk54-pnpm
+        run: |
+          npm install --global pnpm@12.27.0
+          mkdir -p "$RUNNER_TEMP/sdk54-pnpm-worktree" "$RUNNER_TEMP/sdk54-pnpm-evidence"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/sdk54-pnpm-worktree"
+          cd "$RUNNER_TEMP/sdk54-pnpm-worktree"
+          rm -rf node_modules apps/*/node_modules
+          rm -f package-lock.json
+          cat > pnpm-workspace.yaml <<'YAML'
+          packages:
+            - 'apps/*'
+          nodeLinker: hoisted
+          allowBuilds:
+            esbuild: true
+          YAML
+          pnpm install --no-frozen-lockfile
+          cp pnpm-lock.yaml "$RUNNER_TEMP/sdk54-pnpm-evidence/pnpm-lock-sdk54.yaml"
+          rm -rf node_modules apps/*/node_modules
+          pnpm install --frozen-lockfile
+          pnpm --filter @smartbio/mobile ls expo-constants expo-font --depth Infinity > "$RUNNER_TEMP/sdk54-pnpm-evidence/native-tree-sdk54.txt"
+          cd apps/mobile
+          npx expo-doctor
+          cd ../..
+          pnpm run typecheck
+          pnpm --filter @smartbio/api run build
+          pnpm run test
+          pnpm --filter @smartbio/mobile run build:web
+
       - name: Create disposable upgrade workspace
         run: |
           mkdir -p "$RUNNER_TEMP/sdk55-worktree"
@@ -189,6 +218,7 @@ jobs:
           cp package-lock.json "$RUNNER_TEMP/sdk55-evidence/package-lock.json" || true
           cp "$RUNNER_TEMP/sdk54-audit.json" "$RUNNER_TEMP/sdk55-evidence/sdk54-audit.json" || true
           cp "$RUNNER_TEMP/sdk55-audit.json" "$RUNNER_TEMP/sdk55-evidence/sdk55-audit.json" || true
+          cp "$RUNNER_TEMP/sdk54-pnpm-evidence/"* "$RUNNER_TEMP/sdk55-evidence/" 2>/dev/null || true
           git diff --no-index "$GITHUB_WORKSPACE/apps/mobile/package.json" apps/mobile/package.json > "$RUNNER_TEMP/sdk55-evidence/mobile-package.diff" || true
           git diff --no-index "$GITHUB_WORKSPACE/package-lock.json" package-lock.json > "$RUNNER_TEMP/sdk55-evidence/package-lock.diff" || true
 
