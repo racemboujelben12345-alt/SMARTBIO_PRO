@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   api-jwt-tests:
-    if: \${{ hashFiles('pnpm-lock.yaml') != '' }}
+    if: ${{ hashFiles('pnpm-lock.yaml') != '' }}
     name: API JWT and authorization tests
     runs-on: ubuntu-latest
     steps:
