@@ -103,10 +103,13 @@ function pythonEnvironment(repositoryRoot: string): NodeJS.ProcessEnv {
   };
 
   if (process.platform === "win32") {
-    for (const key of ["SYSTEMROOT", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE"]) {
+    const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT;
+    if (systemRoot) env.SystemRoot = systemRoot;
+    for (const key of ["WINDIR", "TEMP", "TMP", "USERPROFILE", "PATHEXT"]) {
       const value = process.env[key];
       if (value) env[key] = value;
     }
+    env.PATHEXT ??= ".COM;.EXE;.BAT;.CMD";
   } else {
     for (const key of ["HOME", "TMPDIR"]) {
       const value = process.env[key];
