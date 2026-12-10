@@ -41,9 +41,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Set up Supabase CLI
-        uses: supabase/setup-cli@v1
+        id: setup-supabase
+        uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: 2.122.1
       - name: Initialize disposable local Supabase configuration
         run: supabase init --force
       - name: Start disposable local Supabase stack
@@ -51,5 +52,5 @@ jobs:
       - name: Run database migration and RLS tests
         run: supabase test db
       - name: Stop disposable local Supabase stack
-        if: always()
+        if: always() && steps.setup-supabase.outcome == 'success'
         run: supabase stop --no-backup
