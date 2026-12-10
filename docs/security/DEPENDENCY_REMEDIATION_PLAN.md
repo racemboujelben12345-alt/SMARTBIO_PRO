@@ -6,19 +6,17 @@
 
 ## 1. Current audit baseline
 
-The successful read-only audit reports **30 vulnerable package findings**:
+Initial successful audit (before the first remediation) reported **30 vulnerable package findings**: 7 High, 23 Moderate, 0 Critical.
 
-- 7 High
-- 23 Moderate
-- 0 Critical
+After removing the unused direct API dependency `zod` and its lockfile entry, the audit on commit `503bc70038ad79d34013032128598014c207bf7a` completed successfully and reported **29 findings**: 6 High, 23 Moderate, 0 Critical. The six remaining High entries are `decode-uri-component`, `expo-router`, `image-size`, `postcss`, `query-string`, and `tar`.
 
-These are npm audit package-level findings, not 30 independent exploitable application vulnerabilities. The audit includes direct and transitive packages and does not by itself establish runtime reachability or exploitability in SMARTBIO_PRO.
+These are npm audit package-level findings, not independent proof of exploitable application vulnerabilities. The audit includes direct and transitive packages and does not by itself establish runtime reachability or exploitability in SMARTBIO_PRO.
 
 ### High findings
 
 | Package | Locked version | Dependency status / path | Initial assessment |
 |---|---:|---|---|
-| `zod` | 3.25.76 | Direct dependency of `apps/api` | High priority; npm fix crosses from Zod 3 to Zod 4 (breaking-major migration). |
+| `zod` | 3.25.76 (removed) | Previously direct dependency of `apps/api`; no Zod imports or schema usage found in the API source/test files reviewed. | **Remediated by removal** from `apps/api/package.json` and `package-lock.json`; verify with the passing post-change audit and CI. No Zod 4 migration required. |
 | `expo-router` | 6.0.24 | Direct dependency of `apps/mobile` | High priority; fix suggestion from npm points to 58.0.35, far outside the current Expo SDK 54 line. Do not apply blindly. |
 | `decode-uri-component` | 0.2.2 | Transitive through `query-string` → `expo-router` | High DoS advisory; parent dependency range constrains a simple override. |
 | `query-string` | 7.1.3 | Transitive through `expo-router` | Carries the vulnerable decoder; requires an Expo Router-compatible resolution. |
@@ -83,9 +81,9 @@ Therefore:
 
 ## 5. Guardrails and current status
 
-- This document is a remediation plan, **not evidence that any vulnerability has been fixed**.
-- No dependency versions or lockfile entries were changed as part of the audit.
-- No `npm audit fix` or `npm audit fix --force` was run.
+- Zod's unused direct dependency and lockfile entry have been removed. The post-change npm audit reports one fewer High finding (6 High remain).
+- This document is a remediation plan for the remaining findings; the audit reduction is not evidence that the remaining vulnerabilities are fixed.
+- No version upgrade, forced override, `npm audit fix`, or `npm audit fix --force` was run.
 - No production database, production secrets, or patient data were used.
 - PR #101 remains Draft and unmerged. PRs #99 and #100 remain parent PRs in the existing stack.
 - Any dependency remediation must be isolated, tested, and reviewed before a PR is marked ready. No merge to `main` is authorized by this plan.
