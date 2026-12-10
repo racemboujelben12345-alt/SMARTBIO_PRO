@@ -76,9 +76,13 @@ jobs:
           cd apps/mobile
           npx expo install --fix
           cd ../..
-          # Reconcile the npm workspace tree from the repository root after Expo updates
-          # the mobile workspace manifest; this avoids stale SDK 54 peer copies.
+          # Remove workspace-local installs left by Expo's nested npm invocation.
+          # Reinstall once from the monorepo root so npm builds one coherent workspace tree.
+          rm -rf node_modules apps/*/node_modules
           npm install
+          echo "---- Resolved SDK 55 native module tree ----"
+          npm ls expo-constants expo-font --all || true
+          node -e "const p=require('./apps/mobile/package.json'); console.log('Aligned mobile dependencies:', JSON.stringify({expo:p.dependencies.expo,router:p.dependencies['expo-router'],constants:p.dependencies['expo-constants'],font:p.dependencies['expo-font'],react:p.dependencies.react,reactNative:p.dependencies['react-native']},null,2))"
           # SDK 55 is New-Architecture-only and no longer accepts this SDK 54 config key.
           node -e "const fs=require('fs'); const p='apps/mobile/app.json'; const c=JSON.parse(fs.readFileSync(p,'utf8')); delete c.expo.newArchEnabled; fs.writeFileSync(p, JSON.stringify(c,null,2)+'\\n')"
 
