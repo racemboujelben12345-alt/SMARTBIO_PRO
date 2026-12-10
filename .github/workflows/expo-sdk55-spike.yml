@@ -149,6 +149,15 @@ jobs:
           cp pnpm-lock.yaml "$RUNNER_TEMP/sdk55-evidence/pnpm-lock.yaml" || true
           pnpm --filter @smartbio/mobile ls expo-constants expo-font --depth Infinity > "$RUNNER_TEMP/sdk55-evidence/pnpm-native-tree.txt" 2>&1 || true
 
+      - name: Verify pnpm lockfile with frozen reinstall
+        working-directory: ${{ runner.temp }}/sdk55-pnpm-worktree
+        run: |
+          rm -rf node_modules apps/*/node_modules
+          pnpm install --frozen-lockfile
+          echo "---- Native module versions after frozen reinstall ----"
+          pnpm --filter @smartbio/mobile ls expo-constants expo-font --depth Infinity
+          echo "Frozen pnpm lockfile install completed."
+
       - name: Validate SDK 55 dependency alignment with pnpm hoisted
         id: pnpm-doctor
         working-directory: ${{ runner.temp }}/sdk55-pnpm-worktree/apps/mobile
