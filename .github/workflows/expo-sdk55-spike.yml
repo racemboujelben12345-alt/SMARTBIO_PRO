@@ -89,7 +89,8 @@ jobs:
           # Compare a newer npm workspace resolver in this disposable environment only.
           # No package manifest or lockfile from the repository is committed by this workflow.
           npm install --prefer-dedupe
-          npm dedupe
+          # The explicit npm 11 dedupe command raises ERESOLVE in this workspace.
+          # Keep the successful install tree intact and inspect it with Expo Doctor below.
           echo "---- Resolved SDK 55 native module tree ----"
           npm ls expo-constants expo-font --all || true
           echo "---- Why each native module version is installed ----"
