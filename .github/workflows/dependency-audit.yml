@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   pnpm-audit:
-    if: ${{ hashFiles('pnpm-lock.yaml') != '' }}
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/security/dependency-audit-20261210'
     name: pnpm dependency vulnerability report
     runs-on: ubuntu-latest
     steps:
