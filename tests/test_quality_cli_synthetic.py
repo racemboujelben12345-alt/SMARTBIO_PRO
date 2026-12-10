@@ -52,5 +52,5 @@ def test_quality_cli_runs_on_one_synthetic_image_without_changing_source(tmp_pat
     assert summary["scientific_status"] == "engineering_audit_only"
     assert "not clinical thresholds" in summary["note"]
     assert "checkerboard.bmp" in rows
-    assert ",PASS," in rows
+    assert rows.splitlines()[1].endswith(",PASS")
     assert hashlib.sha256(image_path.read_bytes()).hexdigest() == before
