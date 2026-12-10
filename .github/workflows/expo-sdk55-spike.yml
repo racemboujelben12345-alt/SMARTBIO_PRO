@@ -75,6 +75,12 @@ jobs:
           npm install --workspace @smartbio/mobile expo@~55.0.0
           cd apps/mobile
           npx expo install --fix
+          cd ../..
+          # Reconcile the npm workspace tree from the repository root after Expo updates
+          # the mobile workspace manifest; this avoids stale SDK 54 peer copies.
+          npm install
+          # SDK 55 is New-Architecture-only and no longer accepts this SDK 54 config key.
+          node -e "const fs=require('fs'); const p='apps/mobile/app.json'; const c=JSON.parse(fs.readFileSync(p,'utf8')); delete c.expo.newArchEnabled; fs.writeFileSync(p, JSON.stringify(c,null,2)+'\\n')"
 
       - name: Validate SDK 55 dependency alignment
         working-directory: ${{ runner.temp }}/sdk55-worktree/apps/mobile
