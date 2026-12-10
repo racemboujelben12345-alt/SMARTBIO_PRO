@@ -15,6 +15,8 @@ import { fileURLToPath } from "node:url";
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"]);
 const MAX_INPUT_DEPTH = 8;
 const MAX_IMAGES_PER_RUN = 250;
+const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+const MAX_TOTAL_IMAGE_BYTES = 256 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 180_000;
 const MAX_TIMEOUT_MS = 900_000;
 const MAX_CAPTURED_OUTPUT = 64 * 1024;
@@ -157,6 +159,7 @@ const spawnCommand: CommandExecutor = (executable, args, options) =>
 
 async function countImagesWithoutFollowingLinks(inputRoot: string): Promise<number> {
   let count = 0;
+  let totalBytes = 0;
 
   async function visit(directory: string, depth: number): Promise<void> {
     if (depth > MAX_INPUT_DEPTH) {
@@ -177,6 +180,13 @@ async function countImagesWithoutFollowingLinks(inputRoot: string): Promise<numb
       }
 
       if (!entry.isFile() || !IMAGE_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue;
+      if (info.size > MAX_IMAGE_BYTES) {
+        throw new PythonRunnerError("An image exceeds the 25 MB per-file limit.", "INVALID_INPUT");
+      }
+      totalBytes += info.size;
+      if (totalBytes > MAX_TOTAL_IMAGE_BYTES) {
+        throw new PythonRunnerError("The image folder exceeds the 256 MB total input limit.", "INVALID_INPUT");
+      }
       count += 1;
       if (count > MAX_IMAGES_PER_RUN) {
         throw new PythonRunnerError(
@@ -198,18 +208,30 @@ function parseSummary(value: unknown): PythonQualitySummary {
 
   const raw = value as Record<string, unknown>;
   const counts = raw.quality_status_counts as Record<string, unknown> | undefined;
+  const records = raw.records;
+  const pass = counts?.PASS;
+  const review = counts?.REVIEW;
+  const fail = counts?.FAIL;
+  const passRate = raw.pass_rate;
+  const reviewRate = raw.review_rate;
+  const failRate = raw.fail_rate;
   const numeric = (candidate: unknown): candidate is number =>
     typeof candidate === "number" && Number.isFinite(candidate) && candidate >= 0;
+  const rate = (candidate: unknown): candidate is number =>
+    numeric(candidate) && candidate <= 1;
 
   if (
-    !numeric(raw.records) ||
-    !counts ||
-    !numeric(counts.PASS) ||
-    !numeric(counts.REVIEW) ||
-    !numeric(counts.FAIL) ||
-    !numeric(raw.pass_rate) ||
-    !numeric(raw.review_rate) ||
-    !numeric(raw.fail_rate) ||
+    !numeric(records) ||
+    !Number.isInteger(records) ||
+    !numeric(pass) ||
+    !Number.isInteger(pass) ||
+    !numeric(review) ||
+    !Number.isInteger(review) ||
+    !numeric(fail) ||
+    !Number.isInteger(fail) ||
+    !rate(passRate) ||
+    !rate(reviewRate) ||
+    !rate(failRate) ||
     raw.raw_images_modified !== false ||
     raw.scientific_status !== "engineering_audit_only" ||
     typeof raw.note !== "string"
@@ -217,20 +239,16 @@ function parseSummary(value: unknown): PythonQualitySummary {
     throw new PythonRunnerError("Python summary does not match the expected quality-audit contract.", "INVALID_OUTPUT");
   }
 
-  if (counts.PASS + counts.REVIEW + counts.FAIL !== raw.records) {
+  if (pass + review + fail !== records) {
     throw new PythonRunnerError("Python quality counts do not match the record total.", "INVALID_OUTPUT");
   }
 
   return {
-    records: raw.records,
-    quality_status_counts: {
-      PASS: counts.PASS,
-      REVIEW: counts.REVIEW,
-      FAIL: counts.FAIL,
-    },
-    pass_rate: raw.pass_rate,
-    review_rate: raw.review_rate,
-    fail_rate: raw.fail_rate,
+    records,
+    quality_status_counts: { PASS: pass, REVIEW: review, FAIL: fail },
+    pass_rate: passRate,
+    review_rate: reviewRate,
+    fail_rate: failRate,
     raw_images_modified: false,
     scientific_status: "engineering_audit_only",
     note: raw.note,
