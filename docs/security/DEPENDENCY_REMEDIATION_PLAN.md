@@ -1,0 +1,91 @@
+# SMARTBIO_PRO — npm Dependency Remediation Plan
+
+**Date:** 2026-12-10  
+**Scope:** Read-only assessment of the lockfile audit reported by PR #101.  
+**Current lockfile:** audited from branch `security/dependency-audit-20261210`, commit `c3f1831a03c7b02e0d7dcc497f2e5347dcf0b528`.
+
+## 1. Current audit baseline
+
+The successful read-only audit reports **30 vulnerable package findings**:
+
+- 7 High
+- 23 Moderate
+- 0 Critical
+
+These are npm audit package-level findings, not 30 independent exploitable application vulnerabilities. The audit includes direct and transitive packages and does not by itself establish runtime reachability or exploitability in SMARTBIO_PRO.
+
+### High findings
+
+| Package | Locked version | Dependency status / path | Initial assessment |
+|---|---:|---|---|
+| `zod` | 3.25.76 | Direct dependency of `apps/api` | High priority; npm fix crosses from Zod 3 to Zod 4 (breaking-major migration). |
+| `expo-router` | 6.0.24 | Direct dependency of `apps/mobile` | High priority; fix suggestion from npm points to 58.0.35, far outside the current Expo SDK 54 line. Do not apply blindly. |
+| `decode-uri-component` | 0.2.2 | Transitive through `query-string` → `expo-router` | High DoS advisory; parent dependency range constrains a simple override. |
+| `query-string` | 7.1.3 | Transitive through `expo-router` | Carries the vulnerable decoder; requires an Expo Router-compatible resolution. |
+| `image-size` | 1.2.1 | Transitive through Metro | High DoS advisories in image parsers; evaluate an override only against Metro compatibility. |
+| `postcss` | 8.4.49 | Transitive through `@expo/metro-config` | High source-map/path disclosure advisories; current Expo Metro range is `~8.4.32`, so a forced bump needs explicit compatibility tests. |
+| `tar` | 7.5.24 | Transitive through `@expo/cli` | Multiple archive extraction and resource-exhaustion advisories; do not force a major update without Expo CLI compatibility checks. |
+
+The audit also reports Moderate findings involving Expo CLI/config packages, React Native codegen and CLI packages, Babel/Jest test tooling, `glob`, `minimatch`, `rimraf`, `css-select`, `css-what`, `react-native-svg`, and related transitive dependencies.
+
+## 2. Compatibility constraints
+
+The mobile workspace currently declares Expo SDK **54** (`expo ~54.0.0`), Expo Router **6** (`~6.0.0`), and React Native **0.81.5**. These versions form a coordinated SDK toolchain.
+
+Therefore:
+
+- Do not accept npm's suggested Expo 52.0.49 or React Native 0.89.0 as automatic fixes; they are not a safe drop-in update for this SDK 54 application.
+- Do not jump Expo Router from 6.x to 58.x solely to satisfy the audit's generic fix suggestion.
+- Treat `zod` 3 → 4 as a deliberate migration, not a patch update.
+- Avoid `npm audit fix --force` and broad dependency refreshes.
+
+## 3. Recommended remediation sequence
+
+### Phase A — Zod (direct API dependency)
+
+1. Inventory every Zod import, schema, inferred type, coercion, transform, refinement, and error-formatting use in `apps/api`.
+2. Build a dedicated Zod 4 compatibility branch or isolated migration commit.
+3. Update only the Zod dependency and the code that requires migration.
+4. Run API typecheck, API tests, build, and request/response contract tests.
+5. Compare validation behavior for representative valid and invalid payloads before accepting the migration.
+
+**Acceptance:** all API checks pass and validation behavior remains contract-compatible. If migration is not safe in the current cycle, document the exception and keep the issue visible; do not conceal the High advisory.
+
+### Phase B — Expo / Metro build-tool transitive findings
+
+1. Confirm the supported patch versions for the existing Expo SDK 54 release line.
+2. Inspect the dependency paths for `postcss`, `image-size`, `tar`, `query-string`, and `decode-uri-component`.
+3. Prefer an upstream Expo-compatible patch release where available.
+4. Consider a narrowly scoped npm override only when the parent's declared range and package compatibility permit it.
+5. Validate with clean `npm ci`, Expo dependency checks, mobile typecheck, web export, and Android configuration/build checks where available.
+
+**Acceptance:** lockfile audit improves without changing the Expo SDK major, React Native major, or Router major; mobile/web build checks pass.
+
+### Phase C — Moderate findings
+
+1. Group the findings by common parent package rather than patching each transitive leaf independently.
+2. Prioritize `react-native-svg` / `css-select` / `css-what` and the Expo/React Native toolchain packages.
+3. Resolve Babel/Jest and test-exclude findings through compatible parent updates.
+4. Re-run the audit and compare the before/after package tree.
+
+**Acceptance:** no unrelated dependency churn, no unexplained new advisories, and the existing CI matrix passes.
+
+## 4. Required validation after each remediation change
+
+- `npm ci` from the committed lockfile.
+- `npm audit --json` with before/after counts and package paths retained.
+- API: typecheck, build, and tests.
+- Mobile: typecheck and tests.
+- Expo SDK compatibility check.
+- Web export / bundling check.
+- Existing Python CI matrix and security/RLS integration tests.
+- Review the lockfile diff to ensure only intended dependency resolutions changed.
+
+## 5. Guardrails and current status
+
+- This document is a remediation plan, **not evidence that any vulnerability has been fixed**.
+- No dependency versions or lockfile entries were changed as part of the audit.
+- No `npm audit fix` or `npm audit fix --force` was run.
+- No production database, production secrets, or patient data were used.
+- PR #101 remains Draft and unmerged. PRs #99 and #100 remain parent PRs in the existing stack.
+- Any dependency remediation must be isolated, tested, and reviewed before a PR is marked ready. No merge to `main` is authorized by this plan.
