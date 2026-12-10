@@ -87,3 +87,21 @@ Therefore:
 - No production database, production secrets, or patient data were used.
 - PR #101 remains Draft and unmerged. PRs #99 and #100 remain parent PRs in the existing stack.
 - Any dependency remediation must be isolated, tested, and reviewed before a PR is marked ready. No merge to `main` is authorized by this plan.
+
+
+## 6. Follow-up CI reliability and compatibility review
+
+### Supabase RLS workflow setup
+
+The RLS job failed before running pgTAP because `supabase/setup-cli@v1` with `version: latest` attempted an unauthenticated GitHub release lookup and hit the API rate limit. This was an environment/bootstrap failure, not a failed RLS assertion.
+
+The workflow is now pinned to `supabase/setup-cli@v3` with Supabase CLI `2.122.1`, an exact v2 stable release, to avoid floating-version resolution and the Supabase CLI v3 behavioral migration. The cleanup step now runs only if CLI setup succeeded. The updated workflow must pass before RLS coverage can be considered validated.
+
+### Remaining package compatibility findings
+
+- **PostCSS:** the installed `@expo/metro-config@54.0.17` declares `postcss: ~8.4.32`, which excludes patched 8.5.x releases. Expo's newer SDK branch has widened this dependency to 8.5.x, but this does not establish that an override is validated for SDK 54. Candidate: a root override to a patched 8.5.x release, only after lockfile regeneration and full mobile bundling/typecheck tests.
+- **image-size:** Metro `0.83.3` declares `image-size: ^1.0.2`; patched `image-size@2.0.3` is outside that major range. Do not force a major override without confirming Metro API compatibility and testing a complete Expo export.
+- **tar:** `@expo/cli@54.0.28` declares `tar: ^7.5.2`; the audit's patched range requires a newer 8.x release. This is a major-version boundary and must not be overridden blindly.
+- **expo-router / query-string:** `expo-router@6.0.24` depends on `query-string@^7.1.3`, which in turn depends on `decode-uri-component@^0.2.2`. The audit's generic fix jumps to Expo Router 58, which is not compatible with the project's Expo SDK 54 baseline. Investigate a narrowly scoped transitive override only after verifying API compatibility and regenerating the lockfile.
+
+No changes to these four dependency chains have been applied in this stage. Regenerate the lockfile with npm rather than hand-editing dependency metadata.
