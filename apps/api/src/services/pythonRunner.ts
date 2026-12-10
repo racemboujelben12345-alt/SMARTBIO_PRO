@@ -292,6 +292,9 @@ export async function runPythonQualityAudit(
   const artifactsBase = path.resolve(config.artifactsDir);
   await mkdir(artifactsBase, { recursive: true });
   const artifactsRootReal = await realpath(artifactsBase);
+  if (isWithin(inputRootReal, artifactsRootReal) || isWithin(artifactsRootReal, inputRootReal)) {
+    throw new PythonRunnerError("The image input folder and artifact output folder must not overlap.", "INVALID_INPUT");
+  }
   const runsParent = path.join(artifactsRootReal, "quality-runs");
   await mkdir(runsParent, { recursive: true });
   const runsParentReal = await realpath(runsParent);
