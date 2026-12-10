@@ -28,11 +28,30 @@ def test_missing_quantitative_metadata_fails(tmp_path):
     assert any("iso" in e for e in report["errors"])
 
 
-def test_auto_white_balance_fails(tmp_path):
+@pytest.mark.parametrize("mode", ["locked", "manual", "fixed"])
+def test_explicit_locked_white_balance_modes_pass(tmp_path, mode):
     row = valid_row()
-    row["white_balance_mode"] = "auto"
-    report = audit_experimental_intake(pd.DataFrame([row]), data_root=tmp_path, require_assets=False)
+    row["white_balance_mode"] = mode
+    report = audit_experimental_intake(
+        pd.DataFrame([row]), data_root=tmp_path, require_assets=False
+    )
+    assert report["passed"], report["errors"]
+
+
+@pytest.mark.parametrize(
+    "mode", ["auto", "awb", "automatic", "device_default", "OFF", "", None, "unknown"]
+)
+def test_unlocked_or_missing_white_balance_fails(tmp_path, mode):
+    row = valid_row()
+    row["white_balance_mode"] = mode
+    report = audit_experimental_intake(
+        pd.DataFrame([row]), data_root=tmp_path, require_assets=False
+    )
     assert not report["passed"]
+    assert any(
+        "white balance" in error.lower() or "white_balance_mode" in error.lower()
+        for error in report["errors"]
+    )
 
 
 def test_missing_asset_fails(tmp_path):

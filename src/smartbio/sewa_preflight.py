@@ -35,6 +35,8 @@ class SewaPreflightReport:
     modalities_present: tuple[str, ...]
     modalities_missing: tuple[str, ...]
     target_cbc_available: int
+    target_venous_available: int
+    target_survey_available: int
     target_survey_only: int
     camera_metadata_available: dict[str, int]
     missing_quantitative_fields: tuple[str, ...]
@@ -87,16 +89,35 @@ def preflight_sewa(frame: pd.DataFrame) -> SewaPreflightReport:
     errors: list[str] = []
     if frame.empty:
         return SewaPreflightReport(
-            0, 0, (), tuple(SEWA_MODALITIES), 0, 0, {},
-            REQUIRED_QUANTITATIVE_FIELDS, False,
-            ("SEWA export is empty.",),
+            rows=0,
+            patients=0,
+            modalities_present=(),
+            modalities_missing=tuple(SEWA_MODALITIES),
+            target_cbc_available=0,
+            target_venous_available=0,
+            target_survey_available=0,
+            target_survey_only=0,
+            camera_metadata_available={},
+            missing_quantitative_fields=REQUIRED_QUANTITATIVE_FIELDS,
+            passed=False,
+            errors=("SEWA export is empty.",),
         )
     patient_column = next((c for c in _PATIENT_COLUMNS if c in frame.columns), None)
     if patient_column is None:
         errors.append("Missing participant_uuid / patient_uuid.")
         return SewaPreflightReport(
-            len(frame), 0, (), tuple(SEWA_MODALITIES), 0, 0, {},
-            REQUIRED_QUANTITATIVE_FIELDS, False, tuple(errors),
+            rows=len(frame),
+            patients=0,
+            modalities_present=(),
+            modalities_missing=tuple(SEWA_MODALITIES),
+            target_cbc_available=0,
+            target_venous_available=0,
+            target_survey_available=0,
+            target_survey_only=0,
+            camera_metadata_available={},
+            missing_quantitative_fields=REQUIRED_QUANTITATIVE_FIELDS,
+            passed=False,
+            errors=tuple(errors),
         )
 
     patients = frame[patient_column].astype("string").str.strip()
@@ -114,8 +135,14 @@ def preflight_sewa(frame: pd.DataFrame) -> SewaPreflightReport:
     )
     missing = tuple(m for m in SEWA_MODALITIES if m not in present)
 
-    lab_mask = _finite_numeric_mask(frame, _LAB_HB_COLUMNS)
+    cbc_mask = _finite_numeric_mask(
+        frame, ("cbc_hgb_gdl", "cbc_hgb_g_dl")
+    )
+    venous_mask = _finite_numeric_mask(
+        frame, ("haemoglobin_gdl", "hemoglobin_gdl", "haemoglobin_g_dl")
+    )
     survey_mask = _finite_numeric_mask(frame, _SURVEY_HB_COLUMNS)
+    any_lab_mask = cbc_mask | venous_mask
 
     camera_counts = {}
     for modality, column in SEWA_CAMERA_COLUMNS.items():
@@ -140,7 +167,7 @@ def preflight_sewa(frame: pd.DataFrame) -> SewaPreflightReport:
         "after canonicalization; preflight does not infer them."
     )
 
-    if not lab_mask.any() and not survey_mask.any():
+    if not any_lab_mask.any() and not survey_mask.any():
         errors.append("No usable Hb target field found.")
 
     return SewaPreflightReport(
@@ -148,8 +175,10 @@ def preflight_sewa(frame: pd.DataFrame) -> SewaPreflightReport:
         patients=int(patients[valid_patients].nunique(dropna=True)),
         modalities_present=present,
         modalities_missing=missing,
-        target_cbc_available=int(lab_mask.sum()),
-        target_survey_only=int((~lab_mask & survey_mask).sum()),
+        target_cbc_available=int(cbc_mask.sum()),
+        target_venous_available=int(venous_mask.sum()),
+        target_survey_available=int(survey_mask.sum()),
+        target_survey_only=int((~any_lab_mask & survey_mask).sum()),
         camera_metadata_available=camera_counts,
         missing_quantitative_fields=tuple(missing_fields),
         passed=False,

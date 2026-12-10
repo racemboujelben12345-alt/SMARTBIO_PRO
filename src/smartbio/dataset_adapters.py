@@ -159,44 +159,97 @@ def adapt_sewa_metadata(
     frame: pd.DataFrame,
     *,
     modalities: tuple[str, ...] = tuple(SEWA_MODALITIES),
+    target_kind: str = "auto",
 ) -> pd.DataFrame:
-    """Expand one-row-per-participant SEWA metadata into canonical image rows.
+    """Expand SEWA metadata into one explicitly selected Hb target view.
 
-    Supports both the published flattened SEWA metadata columns and the earlier
-    JSON-style camera metadata representation. CBC/venous Hb targets are labelled
-    as laboratory references; only explicitly survey-named fallback fields are
-    labelled self-reported. Missing acquisition state remains missing.
+    Auto mode accepts a single available target and rejects an export containing
+    both CBC and venous Hb. Source measurement IDs are never synthesized.
     """
+    allowed = {"auto", "cbc", "venous", "survey"}
+    if target_kind not in allowed:
+        raise ValueError(
+            f"Unsupported SEWA target_kind: {target_kind!r}; "
+            f"choose one of {sorted(allowed)}."
+        )
+
     if frame.empty:
         return pd.DataFrame(columns=CANONICAL_COLUMNS)
+
+    if target_kind == "auto":
+        cbc_available = any(
+            _numeric(_first(
+                row.to_dict(), "cbc_hgb_gdl", "cbc_hgb_g_dl"
+            )) is not None
+            for _, row in frame.iterrows()
+        )
+        venous_available = any(
+            _numeric(_first(
+                row.to_dict(),
+                "haemoglobin_gdl", "hemoglobin_gdl", "haemoglobin_g_dl",
+            )) is not None
+            for _, row in frame.iterrows()
+        )
+
+        if cbc_available and venous_available:
+            raise ValueError(
+                "SEWA export contains both CBC and venous Hb targets "
+                "across rows. Select target_kind='cbc' or "
+                "target_kind='venous' explicitly."
+            )
+
+        if not cbc_available and not venous_available:
+            raise ValueError(
+                "SEWA auto target selection found no CBC or venous Hb target. "
+                "If you intend to use self-reported survey values, select "
+                "target_kind='survey' explicitly."
+            )
+
+        selected_target_kind = (
+            "cbc" if cbc_available
+            else "venous"
+        )
+    else:
+        selected_target_kind = target_kind
 
     records: list[dict[str, Any]] = []
     for _, row in frame.iterrows():
         source_row = row.to_dict()
-        patient_value = _first(source_row, "participant_uuid", "patient_uuid", "Patient UUID")
+        patient_value = _first(
+            source_row, "participant_uuid", "patient_uuid", "Patient UUID"
+        )
         if patient_value is None or not str(patient_value).strip():
-            raise ValueError("SEWA metadata requires a non-empty participant/patient UUID.")
+            raise ValueError(
+                "SEWA metadata requires a non-empty participant/patient UUID."
+            )
         patient = str(patient_value).strip()
 
         cbc_hb = _first(source_row, "cbc_hgb_gdl", "cbc_hgb_g_dl")
-        venous_hb = _first(source_row, "haemoglobin_gdl", "hemoglobin_gdl", "haemoglobin_g_dl")
-        if cbc_hb is not None:
+        venous_hb = _first(
+            source_row, "haemoglobin_gdl", "hemoglobin_gdl",
+            "haemoglobin_g_dl",
+        )
+        survey_hb = _first(
+            source_row, "survey_haemoglobin", "survey_hemoglobin",
+            "survey_hgb_gdl",
+        )
+
+        selected = selected_target_kind
+
+        if selected == "cbc":
             hb = cbc_hb
             target_source = "SEWA Rural CBC"
             reference_method = "complete_blood_count"
-            reference_id = f"{patient}:cbc_hgb"
             reference_type = "laboratory"
-        elif venous_hb is not None:
+        elif selected == "venous":
             hb = venous_hb
             target_source = "SEWA Rural venous haemoglobin"
             reference_method = "venous_blood_draw"
-            reference_id = f"{patient}:venous_hgb"
             reference_type = "laboratory"
         else:
-            hb = _first(source_row, "survey_haemoglobin", "survey_hemoglobin", "survey_hgb_gdl")
+            hb = survey_hb
             target_source = "SEWA Rural self-reported survey haemoglobin"
             reference_method = "survey_record"
-            reference_id = f"{patient}:survey_hgb"
             reference_type = "self_reported"
 
         target = _numeric(hb)
@@ -244,14 +297,20 @@ def adapt_sewa_metadata(
                 "target_unit": "g/dL",
                 "target_source": target_source,
                 "reference_method": reference_method,
-                "reference_measurement_id": reference_id,
+                "reference_measurement_id": None,
                 "reference_type": reference_type,
                 "target_time_delta_min": None,
-                "roi_type": "conjunctiva" if modality == "conjunctiva" else "nailbed" if modality.startswith("fingernails") else "tongue",
+                "roi_type": (
+                    "conjunctiva" if modality == "conjunctiva"
+                    else "nailbed" if modality.startswith("fingernails")
+                    else "tongue"
+                ),
                 "device_model": device,
                 "illumination": _illumination_from_flash_mode(flash_mode),
                 "acquisition_id": f"{patient}:{modality}",
-                "exposure_us": None if exposure_value is None else exposure_value / 1000.0,
+                "exposure_us": (
+                    None if exposure_value is None else exposure_value / 1000.0
+                ),
                 "iso": _numeric(iso),
                 "white_balance_mode": awb_mode,
                 "working_distance_mm": None,
@@ -414,3 +473,266 @@ def adapt_neojaundice(
         })
 
     return pd.DataFrame(records, columns=CANONICAL_COLUMNS)
+
+
+def _require_yakimov_patient_id(value: object) -> str:
+    """Require an exact source patient ID string; never coerce numeric IDs."""
+    if not isinstance(value, str):
+        raise ValueError(
+            "Yakimov contains an invalid or missing PATIENT_ID; "
+            "PATIENT_ID must be a string. Load the CSV with "
+            'dtype={"PATIENT_ID": "string"}.'
+        )
+
+    if (
+        not value
+        or value != value.strip()
+        or value in {".", ".."}
+        or Path(value).name != value
+        or "/" in value
+        or "\\" in value
+    ):
+        raise ValueError(
+            "Yakimov contains an invalid or missing PATIENT_ID."
+        )
+
+    return value
+
+
+def adapt_yakimov_metadata(
+    frame: pd.DataFrame,
+    *,
+    images_dir: str | Path,
+) -> pd.DataFrame:
+    """Normalize Yakimov 2024 Hb metadata without inventing missing provenance.
+
+    Source Hb values are expressed in g/L and are converted explicitly to g/dL.
+    ROI annotations and acquisition fields remain unset until independently
+    verified. The dataset-level paper describes laboratory Hb measurements,
+    but the metadata has no row-level reference measurement identifier.
+    """
+    required = {"PATIENT_ID", "HB_LEVEL_GperL"}
+    missing = required - set(frame.columns)
+    if missing:
+        raise ValueError(
+            "Yakimov requires explicit columns: "
+            + ", ".join(sorted(missing))
+        )
+
+    from PIL import Image
+
+    images_root = Path(images_dir)
+    if not images_root.is_dir():
+        raise ValueError(f"Yakimov images directory does not exist: {images_root}")
+
+    records: list[dict[str, Any]] = []
+    seen_patients: set[str] = set()
+
+    for _, row in frame.iterrows():
+        patient = _require_yakimov_patient_id(row["PATIENT_ID"])
+
+        if patient in seen_patients:
+            raise ValueError(f"Duplicate Yakimov patient ID: {patient}")
+        seen_patients.add(patient)
+
+        target_value = row["HB_LEVEL_GperL"]
+        if isinstance(target_value, (bool, np.bool_)):
+            raise ValueError(f"Invalid Yakimov Hb value for patient {patient}")
+
+        target_g_per_l = _numeric(target_value)
+        if target_g_per_l is None or target_g_per_l <= 0:
+            raise ValueError(f"Invalid Yakimov Hb value for patient {patient}")
+
+        image_file = images_root / f"{patient}.jpg"
+        if not image_file.is_file():
+            raise ValueError(f"Yakimov image not found: {image_file}")
+
+        try:
+            with Image.open(image_file) as image:
+                detected_image_format = image.format
+                if not detected_image_format:
+                    raise ValueError("Image format could not be identified.")
+                image.verify()
+        except Exception as exc:
+            raise ValueError(
+                f"Cannot read Yakimov image for patient {patient}: {exc}"
+            ) from exc
+
+        records.append({
+            "patient_id": patient,
+            "image_id": f"{patient}:photo",
+            "image_path": str(image_file),
+            "source_dataset": "Yakimov_2024_HB",
+            "biomarker": "hemoglobin",
+            "target_value": target_g_per_l / 10.0,
+            "target_unit": "g/dL",
+            "target_source": (
+                "Published venous blood haemoglobin value; "
+                "row-level reference linkage unavailable"
+            ),
+            "reference_method": (
+                "Certified hematology analyzer "
+                "(as described in the dataset paper)"
+            ),
+            "reference_measurement_id": None,
+            "reference_type": "laboratory",
+            "target_time_delta_min": None,
+            "roi_type": None,
+            "roi_x0": None,
+            "roi_y0": None,
+            "roi_x1": None,
+            "roi_y1": None,
+            "image_width": None,
+            "image_height": None,
+            "device_model": None,
+            "illumination": None,
+            "acquisition_id": None,
+            "exposure_us": None,
+            "iso": None,
+            "white_balance_mode": None,
+            "working_distance_mm": None,
+            "incidence_angle_deg": None,
+            "image_format": detected_image_format,
+            "bit_depth": None,
+            "raw_available": False,
+        })
+
+    return pd.DataFrame(records, columns=CANONICAL_COLUMNS)
+
+def adapt_yakimov_roi_annotations(
+    frame: pd.DataFrame,
+    *,
+    images_dir: str | Path,
+) -> pd.DataFrame:
+    """Create a separate table for Yakimov's six image-linked ROI annotations.
+
+    Source order: [top, left, bottom, right].
+    Finger order: index, middle, ring.
+    No biomarker target values are copied into this table.
+    """
+    from PIL import Image
+
+    required = {
+        "PATIENT_ID",
+        "NAIL_BOUNDING_BOXES",
+        "SKIN_BOUNDING_BOXES",
+    }
+    missing = required - set(frame.columns)
+    if missing:
+        raise ValueError(
+            "Yakimov ROI annotations require columns: "
+            + ", ".join(sorted(missing))
+        )
+
+    images_root = Path(images_dir)
+    if not images_root.is_dir():
+        raise ValueError(
+            f"Yakimov images directory does not exist: {images_root}"
+        )
+
+    fingers = ("index", "middle", "ring")
+    regions = (
+        ("nail", "NAIL_BOUNDING_BOXES"),
+        ("skin", "SKIN_BOUNDING_BOXES"),
+    )
+    columns = [
+        "patient_id", "image_id", "roi_id", "anatomical_region",
+        "finger", "x0", "y0", "x1", "y1",
+        "image_width", "image_height", "source_field",
+    ]
+
+    records: list[dict[str, Any]] = []
+    seen_patients: set[str] = set()
+
+    for _, row in frame.iterrows():
+        patient = _require_yakimov_patient_id(row["PATIENT_ID"])
+
+        if patient in seen_patients:
+            raise ValueError(f"Duplicate Yakimov patient ID: {patient}")
+        seen_patients.add(patient)
+
+        image_path = images_root / f"{patient}.jpg"
+        if not image_path.is_file():
+            raise ValueError(f"Yakimov image not found: {image_path}")
+
+        try:
+            with Image.open(image_path) as image:
+                width, height = image.size
+                image.verify()
+        except Exception as exc:
+            raise ValueError(
+                f"Cannot read Yakimov image for patient {patient}: {exc}"
+            ) from exc
+
+        image_id = f"{patient}:photo"
+
+        for region, source_field in regions:
+            payload = row[source_field]
+            if not isinstance(payload, str):
+                raise ValueError(
+                    f"Invalid {source_field} for patient {patient}"
+                )
+
+            try:
+                boxes = json.loads(payload)
+            except (TypeError, json.JSONDecodeError) as exc:
+                raise ValueError(
+                    f"Invalid JSON in {source_field} for patient {patient}"
+                ) from exc
+
+            if not isinstance(boxes, list) or len(boxes) != 3:
+                raise ValueError(
+                    f"{source_field} must contain exactly 3 boxes "
+                    f"for patient {patient}"
+                )
+
+            for finger, box in zip(fingers, boxes):
+                if not isinstance(box, list) or len(box) != 4:
+                    raise ValueError(
+                        f"Invalid bounding box in {source_field} "
+                        f"for patient {patient}"
+                    )
+
+                values = [_numeric(value) for value in box]
+                if any(value is None for value in values):
+                    raise ValueError(
+                        f"Non-numeric bounding box in {source_field} "
+                        f"for patient {patient}"
+                    )
+
+                top, left, bottom, right = values
+                if any(not value.is_integer() for value in values):
+                    raise ValueError(
+                        f"Non-integer bounding box in {source_field} "
+                        f"for patient {patient}"
+                    )
+
+                if not (
+                    0 <= left < right <= width
+                    and 0 <= top < bottom <= height
+                ):
+                    raise ValueError(
+                        f"Bounding box outside image bounds in "
+                        f"{source_field} for patient {patient}"
+                    )
+
+                records.append({
+                    "patient_id": patient,
+                    "image_id": image_id,
+                    "roi_id": f"{image_id}:{region}:{finger}",
+                    "anatomical_region": region,
+                    "finger": finger,
+                    "x0": int(left),
+                    "y0": int(top),
+                    "x1": int(right),
+                    "y1": int(bottom),
+                    "image_width": width,
+                    "image_height": height,
+                    "source_field": source_field,
+                })
+
+    result = pd.DataFrame(records, columns=columns)
+    if result["roi_id"].duplicated().any():
+        raise ValueError("Yakimov ROI IDs are not unique.")
+
+    return result

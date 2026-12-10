@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
 
+from .white_balance import is_locked_white_balance
+
 
 @dataclass(frozen=True)
 class AcquisitionPhysics:
@@ -64,9 +66,10 @@ def validate_physical_capture(meta: dict, *, require_raw=False):
                 errors.append("bit_depth must be a finite integer >= 8.")
         except (TypeError, ValueError):
             errors.append("bit_depth must be an integer.")
-    wb = str(meta.get("white_balance_mode", "")).lower()
-    if wb in {"", "auto", "awb"}:
-        errors.append("Auto white balance is not acceptable for quantitative color comparison.")
+    if not is_locked_white_balance(meta.get("white_balance_mode")):
+        errors.append(
+            "Quantitative color comparison requires explicitly locked/manual/fixed white balance."
+        )
     if meta.get("working_distance_mm") is None:
         warnings.append("working_distance_mm missing; illumination geometry is not controlled.")
     else:

@@ -23,7 +23,7 @@ from .readiness import assess_quantitative_eligibility
 from .acquisition import REQUIRED_QUANTITATIVE_FIELDS
 from .biophysics import validate_physical_capture
 from .quality import QualityGateConfig, assess_paths
-from .ingestion import ingest_sewa_local, load_metadata_table
+from .ingestion import ingest_sewa_local, ingest_yakimov_local, load_metadata_table
 from .sewa_preflight import preflight_sewa
 from .fingertip_preflight import preflight_fingertip
 from .fingertip_video_validation import validate_fingertip_videos
@@ -201,6 +201,20 @@ def main():
     p = sub.add_parser("ingest-sewa")
     p.add_argument("--metadata", required=True)
     p.add_argument("--output", required=True, help=OUTPUT_HELP)
+    p.add_argument(
+        "--target-kind",
+        choices=("auto", "cbc", "venous", "survey"),
+        default="auto",
+        help="Hb target view to ingest; auto refuses exports containing both CBC and venous Hb.",
+    )
+
+    p = sub.add_parser(
+        "ingest-yakimov",
+        help="Ingest local Yakimov Hb metadata and separate ROI annotations.",
+    )
+    p.add_argument("--metadata", required=True)
+    p.add_argument("--images", required=True)
+    p.add_argument("--output-dir", required=True, help=OUTPUT_HELP)
 
     p = sub.add_parser("experimental-intake")
     p.add_argument("--manifest", required=True)
@@ -623,13 +637,43 @@ def main():
 
     elif args.cmd == "ingest-sewa":
         _guard_output_paths("SEWA INGESTION", args.output)
-        result = ingest_sewa_local(args.metadata, output_path=args.output)
+        result = ingest_sewa_local(
+            args.metadata,
+            output_path=args.output,
+            target_kind=args.target_kind,
+        )
         print(json.dumps({
             "records": int(len(result)),
             "patients": int(result["patient_id"].nunique()),
             "output": str(args.output),
+            "target_kind": args.target_kind,
             "quantitative_ready": False,
-            "note": "Ingestion only; acquisition/provenance gates still required."
+            "status": "DEVELOPMENT_ONLY",
+            "note": (
+                "Ingestion only; acquisition/provenance gates still required. "
+                "Survey targets are self-reported and are not laboratory references."
+            ),
+        }, indent=2))
+
+    elif args.cmd == "ingest-yakimov":
+        _guard_output_paths("YAKIMOV INGESTION", args.output_dir)
+        canonical, roi_annotations = ingest_yakimov_local(
+            args.metadata,
+            images_dir=args.images,
+            output_dir=args.output_dir,
+        )
+        print(json.dumps({
+            "records": int(len(canonical)),
+            "patients": int(canonical["patient_id"].nunique()),
+            "roi_annotations": int(len(roi_annotations)),
+            "output_dir": str(args.output_dir),
+            "quantitative_ready": False,
+            "status": "DEVELOPMENT_ONLY",
+            "note": (
+                "Ingestion only. Row-level reference measurement linkage and "
+                "acquisition provenance remain incomplete; not approved for "
+                "quantitative training, benchmarking, or clinical validation."
+            ),
         }, indent=2))
 
     elif args.cmd == "experimental-intake":
@@ -885,7 +929,7 @@ def main():
             "records": len(records),
             "valid_records": sum(x["valid"] for x in records),
             "invalid_records": sum(not x["valid"] for x in records),
-            "principle": "RGB/JPEG is not treated as calibrated spectroscopy; tissue scattering/pathlength and camera state are explicit confounders.",
+            "principle": "Consumer RGB images are not treated as calibrated spectroscopy; tissue scattering/pathlength and camera state are explicit confounders.",
             "records_detail": records,
         }
         out = Path(args.output); out.parent.mkdir(parents=True, exist_ok=True)

@@ -1,3 +1,4 @@
+import pytest
 import pandas as pd
 from smartbio.validator import validate_canonical
 from smartbio.splits import patient_split, assert_no_patient_overlap
@@ -40,7 +41,6 @@ def test_unseen_device_split_is_patient_safe():
 
 
 def test_roi_contract_rejects_wrong_target():
-    import pytest
     from smartbio.roi import validate_roi_type
     with pytest.raises(ValueError):
         validate_roi_type("hemoglobin", "forehead")
@@ -62,14 +62,12 @@ def test_feature_extraction_requires_explicit_roi():
 
 
 def test_unseen_device_split_requires_patient_column():
-    import pytest
     from smartbio.splits import unseen_device_split
     with pytest.raises(ValueError):
         unseen_device_split(pd.DataFrame({'device_model':['A']}), 'A')
 
 
 def test_flash_ambient_requires_metadata_pair_keys():
-    import pytest
     from smartbio.optical import flash_minus_ambient
     with pytest.raises(ValueError):
         flash_minus_ambient([[[1,1,1]]], [[[0,0,0]]], metadata={'flash':{}, 'ambient':{}})
@@ -98,7 +96,6 @@ def test_biophysics_identifiability_rejects_four_chromophores_on_rgb():
 
 
 def test_relative_od_requires_positive_reference():
-    import pytest
     import numpy as np
     from smartbio.biophysics import relative_optical_density
     with pytest.raises(ValueError):
@@ -165,7 +162,6 @@ def test_flash_pair_accepts_exposure_alias():
 
 
 def test_legacy_flash_subtraction_requires_metadata():
-    import pytest
     from smartbio.calibration import flash_minus_no_flash
     with pytest.raises(ValueError):
         flash_minus_no_flash([[[1,1,1]]], [[[0,0,0]]])
@@ -176,6 +172,62 @@ def test_center_roi_is_not_default_scientific_path(tmp_path):
     from smartbio.features import extract
     p = tmp_path / 'x.jpg'
     Image.new('RGB', (16,16), (100,100,100)).save(p)
-    import pytest
     with pytest.raises(ValueError):
         extract(p)
+
+
+@pytest.mark.parametrize("mode", ["locked", "manual", "fixed"])
+def test_quantitative_physics_accepts_explicit_locked_white_balance(mode):
+    from smartbio.biophysics import validate_physical_capture
+    result = validate_physical_capture({
+        "image_format": "JPEG",
+        "exposure_us": 10000,
+        "iso": 100,
+        "white_balance_mode": mode,
+        "raw_available": False,
+    })
+    assert result["valid"], result["errors"]
+
+
+@pytest.mark.parametrize(
+    "mode",
+    ["auto", "awb", "OFF", "device_default", "", None, "unknown"],
+)
+def test_quantitative_physics_requires_explicit_locked_white_balance(mode):
+    from smartbio.biophysics import validate_physical_capture
+    result = validate_physical_capture({
+        "image_format": "JPEG",
+        "exposure_us": 10000,
+        "iso": 100,
+        "white_balance_mode": mode,
+        "raw_available": False,
+    })
+    assert not result["valid"]
+    assert any("white balance" in error.lower() for error in result["errors"])
+
+
+@pytest.mark.parametrize("mode", ["auto", "awb", "OFF", "device_default", "", None, "unknown"])
+@pytest.mark.parametrize("side", ["flash", "ambient"])
+def test_flash_pair_rejects_unlocked_or_missing_white_balance(mode, side):
+    from smartbio.optical import validate_pair_metadata
+
+    flash = {
+        "device_model": "A", "exposure_us": 10000, "iso": 100,
+        "white_balance_mode": "manual",
+    }
+    ambient = dict(flash)
+    (flash if side == "flash" else ambient)["white_balance_mode"] = mode
+
+    with pytest.raises(ValueError, match="locked/manual/fixed"):
+        validate_pair_metadata(flash, ambient)
+
+
+def test_flash_pair_accepts_matching_explicit_locked_white_balance():
+    from smartbio.optical import validate_pair_metadata
+
+    for mode in ("locked", "manual", "fixed"):
+        metadata = {
+            "device_model": "A", "exposure_us": 10000, "iso": 100,
+            "white_balance_mode": mode,
+        }
+        validate_pair_metadata(metadata, dict(metadata))
