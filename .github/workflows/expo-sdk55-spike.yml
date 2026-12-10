@@ -109,19 +109,59 @@ jobs:
           # SDK 55 is New-Architecture-only and no longer accepts this SDK 54 config key.
           node -e "const fs=require('fs'); const p='apps/mobile/app.json'; const c=JSON.parse(fs.readFileSync(p,'utf8')); delete c.expo.newArchEnabled; fs.writeFileSync(p, JSON.stringify(c,null,2)+'\\n')"
 
-      - name: Validate SDK 55 dependency alignment
+      - name: Validate SDK 55 dependency alignment with npm
+        id: npm-doctor
+        continue-on-error: true
         working-directory: ${{ runner.temp }}/sdk55-worktree/apps/mobile
         run: |
           npx expo-doctor
           node -e "const p=require('./package.json'); console.log('SDK 55 Expo:',p.dependencies.expo,'Router:',p.dependencies['expo-router'],'React Native:',p.dependencies['react-native'],'React:',p.dependencies.react)"
 
-      - name: Run application checks on SDK 55
-        working-directory: ${{ runner.temp }}/sdk55-worktree
+      - name: Prepare pnpm hoisted comparison workspace
+        if: always()
         run: |
-          npm run typecheck
-          npm run build --workspace=@smartbio/api
-          npm test
-          npm run build:web
+          mkdir -p "$RUNNER_TEMP/sdk55-pnpm-worktree"
+          cp -a "$RUNNER_TEMP/sdk55-worktree/." "$RUNNER_TEMP/sdk55-pnpm-worktree/"
+          cd "$RUNNER_TEMP/sdk55-pnpm-worktree"
+          rm -rf node_modules apps/*/node_modules
+          rm -f package-lock.json
+          cat > pnpm-workspace.yaml <<'YAML'
+          packages:
+            - 'apps/*'
+          nodeLinker: hoisted
+          YAML
+
+      - name: Install SDK 55 comparison workspace with pnpm
+        id: pnpm-install
+        run: |
+          npm install --global pnpm@12.27.0
+          pnpm --version
+          cd "$RUNNER_TEMP/sdk55-pnpm-worktree"
+          pnpm install --no-frozen-lockfile
+          echo "---- pnpm resolved native module tree ----"
+          pnpm --filter @smartbio/mobile ls expo-constants expo-font --depth Infinity || true
+          echo "---- pnpm dependency explanations ----"
+          pnpm --filter @smartbio/mobile why expo-constants || true
+          pnpm --filter @smartbio/mobile why expo-font || true
+          mkdir -p "$RUNNER_TEMP/sdk55-evidence"
+          cp pnpm-lock.yaml "$RUNNER_TEMP/sdk55-evidence/pnpm-lock.yaml" || true
+          pnpm --filter @smartbio/mobile ls expo-constants expo-font --depth Infinity > "$RUNNER_TEMP/sdk55-evidence/pnpm-native-tree.txt" 2>&1 || true
+
+      - name: Validate SDK 55 dependency alignment with pnpm hoisted
+        id: pnpm-doctor
+        working-directory: ${{ runner.temp }}/sdk55-pnpm-worktree/apps/mobile
+        run: |
+          npx expo-doctor
+          node -e "const p=require('./package.json'); console.log('SDK 55 Expo:',p.dependencies.expo,'Router:',p.dependencies['expo-router'],'React Native:',p.dependencies['react-native'],'React:',p.dependencies.react)"
+
+      - name: Run application checks on SDK 55 with pnpm hoisted
+        if: steps.pnpm-doctor.outcome == 'success'
+        working-directory: ${{ runner.temp }}/sdk55-pnpm-worktree
+        run: |
+          pnpm run typecheck
+          pnpm --filter @smartbio/api run build
+          pnpm run test
+          pnpm --filter @smartbio/mobile run build:web
 
       - name: Capture SDK 55 audit and dependency diff
         if: always()
