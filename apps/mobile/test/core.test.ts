@@ -163,3 +163,24 @@ test("auth callback parser decodes error descriptions exactly once", () => {
 
   assert.equal(parsed.errorDescription, "Email link is invalid");
 });
+
+test("mobile research screen displays results returned by the local Python quality runner", () => {
+  const apiSource = readFileSync(
+    path.join(MOBILE_ROOT, "src", "lib", "api.ts"),
+    "utf8",
+  );
+  const screenSource = readFileSync(
+    path.join(MOBILE_ROOT, "app", "(tabs)", "research.tsx"),
+    "utf8",
+  );
+
+  assert.match(apiSource, /runLocalQualityAudit/);
+  assert.match(apiSource, /\/api\/v1\/research\/quality\/run/);
+  assert.match(apiSource, /"POST"/);
+  assert.match(screenSource, /runLocalQualityAudit\(accessToken\)/);
+  assert.match(screenSource, /quality_status_counts\.PASS/);
+  assert.match(screenSource, /quality_status_counts\.REVIEW/);
+  assert.match(screenSource, /quality_status_counts\.FAIL/);
+  assert.match(screenSource, /engineering audit only/i);
+  assert.match(screenSource, /photos captured on Android are not transferred/i);
+});
