@@ -68,7 +68,7 @@ def test_sewa_adapter_supports_published_flattened_schema():
     assert row["exposure_us"] == pytest.approx(9995)
     assert row["iso"] == pytest.approx(34)
     assert row["white_balance_mode"] == "OFF"
-    assert row["illumination"] == "ambient"
+    assert pd.isna(row["illumination"])
     assert row["device_model"] == "Samsung Galaxy S24"
 
 
@@ -129,11 +129,15 @@ def test_sewa_requires_patient_identity():
 @pytest.mark.parametrize(
     ("flash_value", "expected"),
     [
-        (0, "ambient"),
+        (0, None),
+        (False, None),
         (1, "flash"),
         (2, "flash"),
-        ("OFF", "ambient"),
+        ("OFF", None),
         ("SINGLE", "flash"),
+        ("TORCH", "flash"),
+        ("ambient", "ambient"),
+        ("no_flash", None),
         ("unrecognized-mode", None),
     ],
 )
@@ -216,7 +220,7 @@ def test_fingertip_preserves_explicit_reference_and_illumination():
         "target_source": "hospital CBC",
         "reference_method": "complete_blood_count",
         "reference_type": "laboratory",
-        "illumination": "no-flash",
+        "illumination": "ambient",
         "device_model": "Phone X",
         "exposure_us": 10000,
         "iso": 100,
@@ -232,6 +236,21 @@ def test_fingertip_preserves_explicit_reference_and_illumination():
     assert out.iloc[0]["illumination"] == "ambient"
     assert out.iloc[0]["device_model"] == "Phone X"
 
+
+
+
+def test_fingertip_does_not_infer_ambient_from_no_flash():
+    for label in ("no-flash", "noflash"):
+        frame = pd.DataFrame([{
+            "patient_id": "P01",
+            "video_path": "clip01.mp4",
+            "hemoglobin_gdl": 7.2,
+            "reference_measurement_id": "cbc-P01",
+            "illumination": label,
+        }])
+
+        out = build_fingertip_manifest(frame)
+        assert pd.isna(out.iloc[0]["illumination"]), label
 
 def test_neojaundice_adapter_maps_images_and_bilirubin(tmp_path):
     images_dir = tmp_path / "images"

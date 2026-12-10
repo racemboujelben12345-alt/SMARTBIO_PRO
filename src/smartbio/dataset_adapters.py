@@ -115,25 +115,25 @@ def _illumination_from_flash_mode(value: Any) -> str | None:
     if value is None:
         return None
     if isinstance(value, bool):
-        return "flash" if value else "ambient"
+        return "flash" if value else None
 
     if isinstance(value, (int, float)):
         numeric = _numeric(value)
         if numeric == 0:
-            return "ambient"
+            return None
         if numeric in {1, 2}:
             return "flash"
         return None
 
     text = str(value).strip().lower().replace("-", "_").replace(" ", "_")
     if text in {"0", "off", "false", "none", "flash_mode_off", "off_mode"}:
-        return "ambient"
+        return None
     if text in {
         "1", "2", "on", "true", "single", "torch", "flash",
         "flash_mode_single", "flash_mode_torch",
     }:
         return "flash"
-    if text in {"ambient", "no_flash", "noflash", "natural_light"}:
+    if text in {"ambient", "natural_light"}:
         return "ambient"
     return None
 
@@ -146,8 +146,6 @@ def _explicit_illumination(value: Any) -> str | None:
     aliases = {
         "flash": "flash",
         "ambient": "ambient",
-        "no_flash": "ambient",
-        "noflash": "ambient",
         "natural_light": "ambient",
         "controlled_led": "controlled_led",
         "reference": "reference",

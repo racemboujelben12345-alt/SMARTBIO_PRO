@@ -28,6 +28,16 @@ distance, incidence angle, and illumination.
 If these values are unavailable, the dataset may be retained for exploratory
 or methodological work, but the quantitative benchmark remains closed.
 
+### Illumination semantics
+
+The labels `no-flash` and `noflash` indicate, at most, that a flash was not
+used. They do not establish that the scene was acquired under ambient or
+natural lighting. These labels therefore remain unknown during metadata
+normalization and cannot satisfy the quantitative illumination requirement.
+
+Only an explicitly supplied, recognized illumination condition may be
+normalized to `ambient`, `flash`, `controlled_led`, or `reference`.
+
 ## Scientific workflow
 
 1. Obtain the dataset under its access conditions.

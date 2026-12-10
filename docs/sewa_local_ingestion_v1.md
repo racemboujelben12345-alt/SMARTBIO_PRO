@@ -37,6 +37,15 @@ After obtaining authorized access and placing the export locally:
 The command writes canonical provenance-preserving metadata. It does not claim
 that the resulting data are benchmark-ready.
 
+## Flash metadata semantics
+
+Android flash mode `OFF` (including numeric value `0`) indicates that the
+camera flash was not fired for that capture. It does not establish that the
+scene was illuminated only by ambient light. The adapter therefore preserves
+illumination as unknown for `OFF` values; recognized `SINGLE` and `TORCH`
+states are mapped to `flash`. An explicit ambient label is required to record
+ambient illumination.
+
 ## Next gates
 
 Run the normal SmartBio validation sequence after ingestion:
