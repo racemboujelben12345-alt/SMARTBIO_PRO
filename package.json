@@ -2,26 +2,20 @@
   "name": "smartbio-pro",
   "private": true,
   "version": "1.0.0",
-  "workspaces": [
-    "apps/*"
-  ],
+  "packageManager": "pnpm@12.27.0",
   "scripts": {
-    "dev:mobile": "npm run start --workspace @smartbio/mobile",
-    "dev:api": "npm run dev --workspace @smartbio/api",
-    "build:api": "npm run build --workspace=@smartbio/api",
-    "build:web": "npm run build:web --workspace @smartbio/mobile",
+    "dev:mobile": "pnpm --filter @smartbio/mobile run start",
+    "dev:api": "pnpm --filter @smartbio/api run dev",
+    "build:api": "pnpm --filter @smartbio/api run build",
+    "build:web": "pnpm --filter @smartbio/mobile run build:web",
     "serve:web": "node scripts/serve-web.mjs",
-    "start:api": "npm run start --workspace=@smartbio/api",
-    "build:android:preview": "npm run build:android:preview --workspace=@smartbio/mobile",
-    "build:android:prod": "npm run build:android:prod --workspace=@smartbio/mobile",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm test --workspaces --if-present"
+    "start:api": "pnpm --filter @smartbio/api run start",
+    "build:android:preview": "pnpm --filter @smartbio/mobile run build:android:preview",
+    "build:android:prod": "pnpm --filter @smartbio/mobile run build:android:prod",
+    "typecheck": "pnpm --filter @smartbio/api run typecheck && pnpm --filter @smartbio/mobile run typecheck",
+    "test": "pnpm --filter @smartbio/api run test && pnpm --filter @smartbio/mobile run test"
   },
   "engines": {
-    "node": ">=20.19.0",
-    "npm": ">=10.0.0"
-  },
-  "allowScripts": {
-    "esbuild@0.28.2": true
+    "node": ">=20.19.0"
   }
 }
