@@ -1,0 +1,73 @@
+name: Temporary Expo SDK 55 migration validation
+
+on:
+  push:
+    branches:
+      - upgrade/expo-sdk55-20261210
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate-and-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: upgrade/expo-sdk55-20261210
+          persist-credentials: true
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.27.0
+          run_install: false
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.14.0"
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Regenerate pnpm lockfile
+        run: pnpm install --no-frozen-lockfile
+      - name: Commit generated lockfile
+        run: |
+          if ! git diff --quiet -- pnpm-lock.yaml; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add pnpm-lock.yaml
+            git commit -m "chore(mobile): regenerate lockfile for Expo SDK 55"
+            git push origin HEAD:upgrade/expo-sdk55-20261210
+          fi
+      - name: Check Expo dependency alignment
+        run: pnpm --filter @smartbio/mobile exec expo install --check
+      - name: Run Expo Doctor
+        run: pnpm dlx expo-doctor
+      - name: Type-check mobile and API
+        run: pnpm run typecheck
+      - name: Build API
+        run: pnpm run build:api
+      - name: Run workspace tests
+        run: pnpm run test
+      - name: Export web build
+        run: pnpm run build:web
+      - name: Record dependency audit
+        shell: bash
+        run: |
+          set +e
+          pnpm audit --json > "$RUNNER_TEMP/pnpm-audit.json"
+          audit_exit=$?
+          set -e
+          node - "$RUNNER_TEMP/pnpm-audit.json" "$audit_exit" <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          console.log("Audit vulnerability totals:", JSON.stringify(report.metadata?.vulnerabilities ?? {}));
+          console.log("Audit command exit code:", process.argv[3]);
+          NODE
+      - name: Remove temporary migration workflow
+        if: success()
+        run: |
+          git rm .github/workflows/expo-sdk55-migration-temp.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(ci): remove temporary Expo SDK 55 migration workflow"
+          git push origin HEAD:upgrade/expo-sdk55-20261210
