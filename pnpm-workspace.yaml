@@ -5,3 +5,6 @@ nodeLinker: hoisted
 
 allowBuilds:
   esbuild: true
+
+overrides:
+  '@expo/metro-config@54.0.17>postcss': 8.5.34
