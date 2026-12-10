@@ -179,13 +179,16 @@ SmartBio PRO is a research framework. Its biophysical layer is a guardrail/forwa
 
 The product interface is developed with Expo + React Native + TypeScript, with a Node.js API layer. It is separate from the Python research engine.
 
-Requirements: Node.js 20.18+ and npm 10+.
+Requirements: Node.js 20.19+ and pnpm 12.27.0. The exact pnpm release is pinned in the root `package.json`.
+
+Install pnpm once (npm is used only to bootstrap the pinned package manager), then install the frozen workspace:
 
 ```bash
-npm install
-npm run dev:api
+npm install --global pnpm@12.27.0
+pnpm install --frozen-lockfile
+pnpm run dev:api
 # in a second terminal
-npm run dev:mobile
+pnpm run dev:mobile
 ```
 
 See [README_MOBILE.md](README_MOBILE.md) and [apps/mobile/README.md](apps/mobile/README.md) for setup and implementation boundaries. Raw datasets and patient images remain local. The app is a non-diagnostic research prototype; no clinical performance or validation is claimed. The app does not display pipeline results.

@@ -7,15 +7,16 @@ Cross-platform research application built with Expo, React Native, Expo Router, 
 From the repository root (`SMARTBIO_PRO-mobile`):
 
 ```bash
-npm install
+npm install --global pnpm@12.27.0
+pnpm install --frozen-lockfile
 # Configure apps/api/.env and apps/mobile/.env from .env.example
-npm run dev:api
+pnpm run dev:api
 ```
 
 In a second terminal:
 
 ```bash
-npm run dev:mobile
+pnpm run dev:mobile
 ```
 
 ## Workflows

@@ -10,24 +10,25 @@ SMARTBIO's product interface is a cross-platform application for Android, iOS an
 
 ## Local development & quick launch
 
-Requires Node.js 20.19+ and npm 10+.
+Requires Node.js 20.19+ and pnpm 12.27.0 (pinned in the root package manifest).
 
 **Without typing terminal commands on Windows:** double-click `Launch-SMARTBIO-PRO.bat` to start the production web bundle and open `http://localhost:8081`, then click **Install SMARTBIO PRO** in Edge or Chrome to add a standalone Windows Desktop icon.
 
 **From a terminal:**
 ```bash
-npm install
+npm install --global pnpm@12.27.0
+pnpm install --frozen-lockfile
 # Configure apps/api/.env and apps/mobile/.env from their .env.example files
-npm run dev:api
+pnpm run dev:api
 # second terminal
-npm run dev:mobile
+pnpm run dev:mobile
 ```
 
 **Production web build & local server:**
 ```bash
-npm run build:api
-npm run build:web
-npm run serve:web
+pnpm run build:api
+pnpm run build:web
+pnpm run serve:web
 ```
 
 See [docs/MOBILE_SUPABASE_AND_DEPLOYMENT.md](docs/MOBILE_SUPABASE_AND_DEPLOYMENT.md) for Supabase SQL migration, Google OAuth, Windows PWA desktop installation, Expo Web export, and Android/iOS EAS Build instructions.

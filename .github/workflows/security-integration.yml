@@ -7,11 +7,17 @@ on:
     paths:
       - "apps/api/**"
       - "supabase/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/security-integration.yml"
   pull_request:
     paths:
       - "apps/api/**"
       - "supabase/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/security-integration.yml"
 
 permissions:
@@ -19,20 +25,27 @@ permissions:
 
 jobs:
   api-jwt-tests:
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/security/pnpm-migration-sdk54-20261210'
     name: API JWT and authorization tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.27.0
+          run_install: false
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
-          cache: npm
-      - name: Install API workspace dependencies
-        run: npm ci --workspace @smartbio/api --include-workspace-root=false
+          node-version: "22.14.0"
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install frozen workspace dependencies
+        run: pnpm install --frozen-lockfile
       - name: Run API tests
-        run: npm test --workspace @smartbio/api
+        run: pnpm --filter @smartbio/api run test
 
   supabase-rls-tests:
     name: Supabase RLS isolation tests
