@@ -4,6 +4,8 @@
 -- This test creates two synthetic auth users and rolls all changes back.
 -- It does not use production credentials or real researcher/patient data.
 
+create extension if not exists pgtap with schema extensions;
+
 begin;
 
 select plan(6);
