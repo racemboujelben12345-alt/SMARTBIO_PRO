@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import type { ApiConfig } from "../config.js";
+import { PythonRunnerError, runPythonQualityAudit } from "../services/pythonRunner.js";
 
 const SUPPORTED_EXTENSIONS = new Set([".json", ".csv"]);
 const MAX_DEPTH = 3;
@@ -81,13 +83,14 @@ async function collectArtifacts(
   return found;
 }
 
-export function createResearchRouter(artifactRoot: string) {
+export function createResearchRouter(config: ApiConfig) {
   const router = Router();
+  let qualityRunInProgress = false;
 
   router.get("/overview", async (_req, res) => {
     let rootRealPath: string | null = null;
     try {
-      rootRealPath = await realpath(artifactRoot);
+      rootRealPath = await realpath(config.artifactsDir);
     } catch {
       rootRealPath = null;
     }
@@ -109,6 +112,60 @@ export function createResearchRouter(artifactRoot: string) {
         ? "Local report files detected; file contents and patient-level records are not exposed by this inventory endpoint."
         : "No local research artifacts detected. Configure SMARTBIO_ARTIFACTS_DIR to your local outputs/local directory.",
     });
+  });
+
+  router.post("/quality/run", async (_req, res) => {
+    if (!config.qualityInputDir) {
+      res.status(503).json({
+        error: "The local quality input folder is not configured on this API server.",
+        code: "QUALITY_RUNNER_NOT_CONFIGURED",
+      });
+      return;
+    }
+
+    if (qualityRunInProgress) {
+      res.status(409).json({
+        error: "A local quality audit is already running.",
+        code: "QUALITY_RUN_ALREADY_ACTIVE",
+      });
+      return;
+    }
+
+    qualityRunInProgress = true;
+    try {
+      const result = await runPythonQualityAudit({
+        pythonExecutable: config.pythonExecutable,
+        qualityInputDir: config.qualityInputDir,
+        artifactsDir: config.artifactsDir,
+        timeoutMs: config.pythonTimeoutMs,
+      });
+
+      res.status(200).json({
+        runId: result.runId,
+        status: result.status,
+        summary: result.summary,
+        artifacts: result.artifacts,
+      });
+    } catch (error) {
+      if (error instanceof PythonRunnerError) {
+        const status = error.code === "TIMEOUT" ? 504
+          : error.code === "NOT_CONFIGURED" ? 503
+          : error.code === "INVALID_INPUT" ? 400
+          : 502;
+        res.status(status).json({
+          error: "The local Python quality audit could not be completed.",
+          code: `QUALITY_RUN_${error.code}`,
+        });
+        return;
+      }
+
+      res.status(500).json({
+        error: "The local Python quality audit failed unexpectedly.",
+        code: "QUALITY_RUN_INTERNAL_ERROR",
+      });
+    } finally {
+      qualityRunInProgress = false;
+    }
   });
 
   router.get("/pipeline-status", (_req, res) => {
@@ -139,6 +196,14 @@ export function createResearchRouter(artifactRoot: string) {
           label: "Camera & optical physics audit",
           status: "available_in_python",
           detail: "Checks exposure, white balance, flash state, and geometry metadata.",
+        },
+        {
+          id: "image_quality_audit",
+          label: "Global image quality audit",
+          status: config.qualityInputDir ? "available_in_python" : "pending",
+          detail: config.qualityInputDir
+            ? "A local, configured image folder can be checked through the authenticated API."
+            : "Set SMARTBIO_QUALITY_INPUT_DIR on the API host to enable local quality runs.",
         },
         {
           id: "roi_annotation_review",
