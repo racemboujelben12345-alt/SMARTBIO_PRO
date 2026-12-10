@@ -12,7 +12,6 @@
       "resizeMode": "contain",
       "backgroundColor": "#F7F4EE"
     },
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "org.smartbio.pro"
