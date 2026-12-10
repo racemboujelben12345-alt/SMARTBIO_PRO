@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-10  
 **Scope:** Read-only assessment of the lockfile audit reported by PR #101.  
-**Current lockfile:** audited from branch `security/dependency-audit-20261210`, commit `c3f1831a03c7b02e0d7dcc497f2e5347dcf0b528`.
+**Current branch head at this review:** `613d9218c21cffd14aa9b7354ec4645cf30d5fff` (`security/dependency-audit-20261210`).
 
 ## 1. Current audit baseline
 
@@ -39,15 +39,11 @@ Therefore:
 
 ## 3. Recommended remediation sequence
 
-### Phase A — Zod (direct API dependency)
+### Phase A — Zod (direct API dependency) — completed
 
-1. Inventory every Zod import, schema, inferred type, coercion, transform, refinement, and error-formatting use in `apps/api`.
-2. Build a dedicated Zod 4 compatibility branch or isolated migration commit.
-3. Update only the Zod dependency and the code that requires migration.
-4. Run API typecheck, API tests, build, and request/response contract tests.
-5. Compare validation behavior for representative valid and invalid payloads before accepting the migration.
+The API source and tests were searched for Zod imports and usage. No Zod usage was found in the reviewed API code. The unused direct dependency was therefore removed from `apps/api/package.json` and the root `package-lock.json` in isolated commits (`8bc1aa4` and `503bc70`). No Zod 4 migration was necessary.
 
-**Acceptance:** all API checks pass and validation behavior remains contract-compatible. If migration is not safe in the current cycle, document the exception and keep the issue visible; do not conceal the High advisory.
+**Acceptance evidence:** the post-change audit no longer reports Zod, and the full Python, mobile, JWT/authorization, and Supabase RLS CI workflows passed on branch head `613d9218`. This confirms the repository checks for this change; it does not establish runtime exploitability of the removed dependency.
 
 ### Phase B — Expo / Metro build-tool transitive findings
 
@@ -93,9 +89,9 @@ Therefore:
 
 ### Supabase RLS workflow setup
 
-The RLS job failed before running pgTAP because `supabase/setup-cli@v1` with `version: latest` attempted an unauthenticated GitHub release lookup and hit the API rate limit. This was an environment/bootstrap failure, not a failed RLS assertion.
+The RLS job initially failed before running pgTAP because `supabase/setup-cli@v1` with `version: latest` attempted an unauthenticated GitHub release lookup and hit the API rate limit. This was an environment/bootstrap failure, not a failed RLS assertion.
 
-The workflow is now pinned to `supabase/setup-cli@v3` with Supabase CLI `2.122.1`, an exact v2 stable release, to avoid floating-version resolution and the Supabase CLI v3 behavioral migration. The cleanup step now runs only if CLI setup succeeded. The updated workflow must pass before RLS coverage can be considered validated.
+The workflow is now pinned to `supabase/setup-cli@v3` with Supabase CLI `2.122.1`, an exact v2 stable release, to avoid floating-version resolution and the Supabase CLI v3 behavioral migration. The cleanup step now runs only if CLI setup succeeded. The corrected workflow passed on branch head `613d9218`: both pgTAP files passed, with **28 assertions total** (the existing `research_sessions` isolation suite plus the `user_profiles` isolation suite). The JWT/authorization test job also passed.
 
 ### Remaining package compatibility findings
 
@@ -105,3 +101,19 @@ The workflow is now pinned to `supabase/setup-cli@v3` with Supabase CLI `2.122.1
 - **expo-router / query-string:** `expo-router@6.0.24` depends on `query-string@^7.1.3`, which in turn depends on `decode-uri-component@^0.2.2`. The audit's generic fix jumps to Expo Router 58, which is not compatible with the project's Expo SDK 54 baseline. Investigate a narrowly scoped transitive override only after verifying API compatibility and regenerating the lockfile.
 
 No changes to these four dependency chains have been applied in this stage. Regenerate the lockfile with npm rather than hand-editing dependency metadata.
+
+
+## 7. Verification snapshot — 2026-12-10
+
+On branch head `613d9218c21cffd14aa9b7354ec4645cf30d5fff`, all four pull-request workflows completed successfully:
+
+- SmartBio CI: 6/6 Python matrix jobs passed (Python 3.10–3.14 across the configured Ubuntu/Windows runners).
+- SMARTBIO Mobile CI: passed.
+- SmartBio Security Integration: JWT/authorization passed; Supabase RLS pgTAP passed (2 files, 28 assertions).
+- SMARTBIO Dependency Audit workflow: passed as a reporting workflow. Its `npm audit` command returned exit code 1 because findings remain; the workflow intentionally records the report without treating the findings as a workflow execution failure.
+
+Latest audit totals: **29 package findings** — 23 Moderate, 6 High, 0 Critical. The removed `zod` finding is absent. Remaining High package entries: `decode-uri-component`, `expo-router`, `image-size`, `postcss`, `query-string`, and `tar`.
+
+No further dependency override has been applied. The current Metro lock entry `metro@0.83.3` declares `image-size: ^1.0.2`, while the patched `image-size@2.0.3` is outside that declared major range. A forced override is therefore deferred pending a compatibility test that can regenerate and validate the lockfile. The same conservative rule applies to `postcss` and `tar`: no hand-edited lockfile and no forced major override.
+
+PR #101 remains Draft/open/unmerged; PRs #99 and #100 remain open in the existing stack. No changes were made to `main` or production systems.
