@@ -17,7 +17,9 @@ import { useAuth } from "../../src/context/AuthContext";
 import {
   getPipelineStatus,
   getResearchOverview,
+  runLocalQualityAudit,
   type PipelineStatus,
+  type QualityRunResult,
   type ResearchOverview,
 } from "../../src/lib/api";
 import {
@@ -85,6 +87,9 @@ export default function ResearchScreen() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [runningQuality, setRunningQuality] = useState(false);
+  const [qualityRun, setQualityRun] = useState<QualityRunResult | null>(null);
+  const [qualityRunError, setQualityRunError] = useState<string | null>(null);
 
   const loadApi = useCallback(async () => {
     setLoadingApi(true);
@@ -155,6 +160,30 @@ export default function ResearchScreen() {
     }
   };
 
+  const handleRunQualityAudit = async () => {
+    const accessToken = session?.access_token;
+    if (!accessToken) {
+      setQualityRunError(t("Sign in to run the local Python quality audit."));
+      return;
+    }
+
+    setRunningQuality(true);
+    setQualityRun(null);
+    setQualityRunError(null);
+    try {
+      const result = await runLocalQualityAudit(accessToken);
+      setQualityRun(result);
+    } catch (error) {
+      setQualityRunError(
+        error instanceof Error
+          ? t(error.message)
+          : t("The local Python quality audit could not be completed."),
+      );
+    } finally {
+      setRunningQuality(false);
+    }
+  };
+
   const handleDeleteSession = async (id: string) => {
     setDeletingId(id);
     setSessionsError(null);
@@ -172,6 +201,10 @@ export default function ResearchScreen() {
   };
 
   const safeguards = pipeline?.capabilities ?? FALLBACK_SAFEGUARDS;
+  const qualityCapability = pipeline?.capabilities.find(
+    (item) => item.id === "image_quality_audit",
+  );
+  const qualityRunnerEnabled = qualityCapability?.status === "available_in_python";
 
   return (
     <ScreenShell refreshing={refreshing} onRefresh={onRefresh}>
@@ -191,7 +224,7 @@ export default function ResearchScreen() {
         <StatusBanner
           tone="warning"
           title={t("No automated biomarker results yet")}
-          message={t("This application does not compute Hemoglobin or Bilirubin values. Image quality review is pending, and scientific analysis remains in the Python research pipeline.")}
+          message={t("This application does not compute Hemoglobin or Bilirubin values. A global image-quality audit can run only on a folder configured on the research PC; photos captured on Android are not transferred. Scientific biomarker analysis remains unavailable in the mobile app.")}
         />
 
         <View style={styles.listCard}>
@@ -217,6 +250,89 @@ export default function ResearchScreen() {
             );
           })}
         </View>
+      </Panel>
+
+      <Panel style={styles.sectionPanel}>
+        <SectionTitle subtitle={t("Run the existing Python image-quality audit against a dedicated folder configured on the research PC. This does not process Android capture photos.")}>
+          {t("Python image quality audit")}
+        </SectionTitle>
+
+        {qualityCapability?.status === "pending" ? (
+          <StatusBanner
+            tone="info"
+            title={t("Local Python runner is not configured")}
+            message={t("Set SMARTBIO_QUALITY_INPUT_DIR on the PC that runs the API, then restart the API. Use synthetic or demo images for the first run.")}
+          />
+        ) : qualityCapability?.status === "unavailable" || !qualityCapability ? (
+          <StatusBanner
+            tone="info"
+            title={t("Python quality audit status is not available")}
+            message={t("Connect to the authenticated local API and refresh the pipeline status.")}
+          />
+        ) : null}
+
+        <ActionButton
+          label={runningQuality ? t("Running quality audit…") : t("Run local quality audit")}
+          loading={runningQuality}
+          disabled={runningQuality || !session?.access_token || !qualityRunnerEnabled}
+          onPress={handleRunQualityAudit}
+        />
+
+        {qualityRunError ? (
+          <StatusBanner
+            tone="error"
+            title={t("Quality audit could not run")}
+            message={qualityRunError}
+          />
+        ) : null}
+
+        {qualityRun ? (
+          <View style={styles.qualityResult}>
+            <StatusBanner
+              tone="success"
+              title={t("Python quality audit completed")}
+              message={t("Engineering audit only. These statuses are not clinically validated and do not estimate Hemoglobin or Bilirubin.")}
+            />
+            <Text style={styles.itemMeta}>
+              {t("Run ID")}: {qualityRun.runId.slice(0, 8)}
+              {" · "}
+              {qualityRun.summary.records} {t("images checked")}
+            </Text>
+            <View style={styles.qualityStats}>
+              <View style={styles.qualityStat}>
+                <Text style={styles.qualityStatLabel}>PASS</Text>
+                <Text style={styles.qualityStatValue}>
+                  {qualityRun.summary.quality_status_counts.PASS}
+                </Text>
+                <Text style={styles.itemMeta}>
+                  {(qualityRun.summary.pass_rate * 100).toFixed(1)}%
+                </Text>
+              </View>
+              <View style={styles.qualityStat}>
+                <Text style={styles.qualityStatLabel}>REVIEW</Text>
+                <Text style={styles.qualityStatValue}>
+                  {qualityRun.summary.quality_status_counts.REVIEW}
+                </Text>
+                <Text style={styles.itemMeta}>
+                  {(qualityRun.summary.review_rate * 100).toFixed(1)}%
+                </Text>
+              </View>
+              <View style={styles.qualityStat}>
+                <Text style={styles.qualityStatLabel}>FAIL</Text>
+                <Text style={styles.qualityStatValue}>
+                  {qualityRun.summary.quality_status_counts.FAIL}
+                </Text>
+                <Text style={styles.itemMeta}>
+                  {(qualityRun.summary.fail_rate * 100).toFixed(1)}%
+                </Text>
+              </View>
+            </View>
+            <Text style={styles.itemBody}>{t(qualityRun.summary.note)}</Text>
+            <Text style={styles.itemMeta}>
+              {t("Generated artifacts")}: quality.csv · summary.json
+            </Text>
+          </View>
+        ) : null}
       </Panel>
 
       <Panel style={styles.sectionPanel}>
@@ -507,6 +623,36 @@ const styles = StyleSheet.create({
   },
   artifactWrap: {
     gap: 12,
+  },
+  qualityResult: {
+    gap: 12,
+  },
+  qualityStats: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  qualityStat: {
+    flexGrow: 1,
+    minWidth: 88,
+    padding: 13,
+    gap: 4,
+    borderRadius: radii.input,
+    backgroundColor: palette.surfaceInput,
+    borderWidth: 1,
+    borderColor: palette.border,
+  },
+  qualityStatLabel: {
+    color: palette.muted,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+  },
+  qualityStatValue: {
+    color: palette.text,
+    fontSize: 23,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
   },
   artifactRow: {
     flexDirection: "row",

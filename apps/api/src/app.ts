@@ -44,9 +44,9 @@ export function createApp(config: ApiConfig) {
 
   // Protected API routes (Supabase JWT required)
   app.use("/api/v1/me", requireAuth, createMeRouter());
-  app.use("/api/v1/research", requireAuth, createResearchRouter(config.artifactsDir));
+  app.use("/api/v1/research", requireAuth, createResearchRouter(config));
 
-  // Explicit boundary: raw image uploads are not accepted by this API
+  // Explicit boundary: raw research-image upload remains disabled.
   app.post("/api/v1/uploads", requireAuth, (_req, res) => {
     res.status(501).json({
       error: "Raw research image uploads are disabled by design. Images remain on the capture device.",

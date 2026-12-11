@@ -45,15 +45,40 @@ export type PipelineStatus = {
   capabilities: PipelineCapability[];
 };
 
+export type QualityRunResult = {
+  runId: string;
+  status: "completed";
+  summary: {
+    records: number;
+    quality_status_counts: {
+      PASS: number;
+      REVIEW: number;
+      FAIL: number;
+    };
+    pass_rate: number;
+    review_rate: number;
+    fail_rate: number;
+    raw_images_modified: false;
+    scientific_status: "engineering_audit_only";
+    note: string;
+  };
+  artifacts: {
+    qualityCsv: "quality.csv";
+    summaryJson: "summary.json";
+  };
+};
+
 async function fetchAuthenticatedJson<T>(
   path: string,
   accessToken: string,
+  method: "GET" | "POST" = "GET",
 ): Promise<T> {
   if (!accessToken) {
     throw new Error("Sign in is required before querying the research API.");
   }
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
+    method,
     headers: {
       Accept: "application/json",
       Authorization: `Bearer ${accessToken}`,
@@ -85,5 +110,13 @@ export function getPipelineStatus(accessToken: string): Promise<PipelineStatus> 
   return fetchAuthenticatedJson<PipelineStatus>(
     "/api/v1/research/pipeline-status",
     accessToken,
+  );
+}
+
+export function runLocalQualityAudit(accessToken: string): Promise<QualityRunResult> {
+  return fetchAuthenticatedJson<QualityRunResult>(
+    "/api/v1/research/quality/run",
+    accessToken,
+    "POST",
   );
 }
